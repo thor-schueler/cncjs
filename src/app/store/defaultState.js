@@ -95,6 +95,7 @@ const defaultState = {
     },
     custom: {
       disabled: false,
+      linkEnableWithExpand: false,
       minimized: false,
       title: '',
       url: ''
