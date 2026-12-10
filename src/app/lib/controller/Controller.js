@@ -235,7 +235,8 @@ class Controller {
                         if (err) {
                             this._attachedSocket = null;
                             this._clearMachineState();
-                            this._callEventListeners('serialport:close', { port: attachRequest.port });
+                            // The port closed while this client was away, so treat it as lost (fork-only)
+                            this._callEventListeners('serialport:close', { port: attachRequest.port, lost: true });
                         }
                         this._reportConnectionStatus();
                     });
