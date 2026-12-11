@@ -549,7 +549,7 @@ test('does not reopen a serial port lost while the app transport is disconnected
     expect(app.settings).toEqual({});
     expect(app.workflow.state).toBe('idle');
     expect(close).toHaveBeenCalledTimes(1);
-    expect(close).toHaveBeenCalledWith({ port: PORT });
+    expect(close).toHaveBeenCalledWith({ port: PORT, lost: true });
     expect(wireClose).not.toHaveBeenCalled();
     expect(emit.mock.calls.filter(([event]) => event === 'attach')).toHaveLength(1);
     expect(emit.mock.calls.filter(([event]) => ['open', 'command', 'write', 'writeln'].includes(event))).toEqual([]);
