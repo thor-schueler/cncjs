@@ -43,6 +43,10 @@ class ConnectionWidget extends PureComponent {
     // Cleared on acknowledgement, serial close, disconnect, or widget unmount.
     _pendingRequest = null;
 
+    // Interval timer that checks the port list while a lost serial port is gone.
+    // Set by startLostPortPolling() and cleared by stopLostPortPolling().
+    _lostPortTimer = null;
+
     actions = {
       toggleFullscreen: () => {
         const { minimized, isFullscreen } = this.state;
@@ -264,6 +268,7 @@ class ConnectionWidget extends PureComponent {
         }));
       },
       'serialport:open': (options) => {
+        this.stopLostPortPolling();
         if (this._pendingRequest?.kind === 'close') {
           return;
         }
@@ -291,7 +296,8 @@ class ConnectionWidget extends PureComponent {
         log.debug(`Received an Open report for serial port "${port}"`);
       },
       'serialport:close': (options) => {
-        const { port } = options;
+        const { port, lost } = options;
+        const closeRequested = this._pendingRequest?.kind === 'close';
         controller.canAutoOpen = false;
         this._pendingRequest = null;
 
@@ -304,6 +310,12 @@ class ConnectionWidget extends PureComponent {
 
         if (controller.connected) {
           this.refreshPorts();
+        }
+
+        // Reopen a port that was lost (controller power loss, cable unplugged) once it reappears,
+        // when "Connect automatically" is enabled. A port closed on request stays closed.
+        if (lost && !closeRequested && this.state.autoReconnect) {
+          this.startLostPortPolling();
         }
       },
       'serialport:error': (options) => {
@@ -336,6 +348,7 @@ class ConnectionWidget extends PureComponent {
     }
 
     componentWillUnmount() {
+      this.stopLostPortPolling();
       this.unsubscribe();
       this._pendingRequest = null;
       clearTimeout(this._loadingTimer);
@@ -476,6 +489,43 @@ class ConnectionWidget extends PureComponent {
       this.pubsubTokens = [];
     }
 
+    /**
+     * @brief Starts checking the port list for a lost serial port. While checking, auto open is
+     *        re-armed on each check, so the existing 'serialport:list' handler opens the port once
+     *        it reappears and retries after a failed open or a Socket.IO reconnect.
+     */
+    startLostPortPolling() {
+      if (this._lostPortTimer) {
+        return;
+      }
+      const interval = 3 * 1000;
+      this._lostPortTimer = setInterval(() => {
+        if (!this.state.autoReconnect) {
+          this.stopLostPortPolling();
+          return;
+        }
+        if (controller.connectionStatus !== CONNECTION_STATUS_DISCONNECTED) {
+          // Connected, or a reattach is in progress
+          return;
+        }
+        if (!controller.connected || this._pendingRequest) {
+          return;
+        }
+        controller.canAutoOpen = true;
+        controller.listPorts();
+      }, interval);
+    }
+
+    /**
+     * @brief Stops checking the port list for a lost serial port.
+     */
+    stopLostPortPolling() {
+      if (this._lostPortTimer) {
+        clearInterval(this._lostPortTimer);
+        this._lostPortTimer = null;
+      }
+    }
+
     openPort(port, options, callback) {
       // Do not queue Open while Socket.IO is offline or another widget request is pending.
       if (!controller.connected || controller.connectionStatus === CONNECTION_STATUS_RESTORING || this._pendingRequest) {
@@ -526,6 +576,7 @@ class ConnectionWidget extends PureComponent {
       const request = { kind: 'close' };
       this._pendingRequest = request;
       controller.canAutoOpen = false;
+      this.stopLostPortPolling();
       this.setState({ connecting: false });
       controller.closePort(port, (err) => {
         if (this._pendingRequest !== request) {
