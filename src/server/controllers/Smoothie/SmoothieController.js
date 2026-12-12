@@ -46,15 +46,26 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
-import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
+import {
+  checkClientRequestDuringJob,
+  checkJobStartRequest,
+  checkProgramChangeDuringJob,
+} from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import JobStreamReservation, {
+  JOB_STREAM_ACTIVE,
+  JOB_STREAM_FREE,
+  JOB_STREAM_SETTLING,
+} from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import SmoothieRunner from './SmoothieRunner';
 import {
   SMOOTHIE,
+  SMOOTHIE_ACTIVE_STATE_ALARM,
   SMOOTHIE_ACTIVE_STATE_HOLD,
+  SMOOTHIE_ACTIVE_STATE_IDLE,
   SMOOTHIE_REALTIME_COMMANDS,
   SMOOTHIE_COMMANDS_DURING_JOB,
   SMOOTHIE_REALTIME_COMMANDS_DURING_JOB,
@@ -356,6 +367,10 @@ class SmoothieController {
       this.feeder.on('hold', noop);
       this.feeder.on('unhold', noop);
 
+      // The job's reservation of the serial stream, from Start until the stopped job has settled.
+      // It locks the Feeder while the job owns the stream.
+      this.jobStreamReservation = new JobStreamReservation({ feeder: this.feeder });
+
       // Sender
       this.sender = new Sender(SP_TYPE_CHAR_COUNTING, {
         // Deduct the buffer size to prevent from buffer overrun
@@ -525,6 +540,11 @@ class SmoothieController {
         // Reset feeder prior to resume program execution
         this.feeder.reset();
 
+        // A tool-change sequence had the Feeder during the pause; the job owns the stream again
+        if (!this.jobStreamReservation.isFree()) {
+          this.feeder.lock();
+        }
+
         // Resume program execution
         this.sender.unhold();
         this.sender.next();
@@ -536,6 +556,8 @@ class SmoothieController {
       this.runner.on('raw', noop);
 
       this.runner.on('status', (res) => {
+        this.settleStoppedJob(res.activeState);
+
         this.actionMask.queryStatusReport = false;
 
         if (this.actionMask.replyStatusReport) {
@@ -607,6 +629,12 @@ class SmoothieController {
           return;
         }
 
+        // A late reply to a line of the stopped program: it is no manual line's reply
+        if (this.jobStreamReservation.noteProgramReply()) {
+          log.debug('Received a reply to a line of the stopped program');
+          return;
+        }
+
         this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
@@ -641,6 +669,12 @@ class SmoothieController {
           this.sender.ack();
           this.sender.next();
 
+          return;
+        }
+
+        // A late error for a line of the stopped program: show it, it is no manual line's reply
+        if (this.jobStreamReservation.noteProgramReply()) {
+          this.emit('serialport:read', res.raw);
           return;
         }
 
@@ -1201,6 +1235,9 @@ class SmoothieController {
       // No reply will arrive for lines written to the closed connection
       this.manualWrites.reset();
 
+      // The closed connection ends the job's hold on the stream
+      this.jobStreamReservation.release();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1300,13 +1337,67 @@ class SmoothieController {
     }
 
     /**
+     * @brief Moves the job's reservation on from a status report. Alarm means Smoothie halted (reset,
+     *   kill or limit) and flushed its queue, so the job's lines and moves are gone. In a stopped job,
+     *   Hold keeps the moves until a reset discards them, and Idle with every program line answered
+     *   means the job has settled. Smoothie writes replies and reports in order, so a report read
+     *   after the last reply describes the machine after that reply.
+     * @param activeState - the active state from the status report
+     */
+    settleStoppedJob(activeState) {
+      const phase = this.jobStreamReservation.getPhase();
+
+      if (phase === JOB_STREAM_FREE) {
+        return;
+      }
+
+      if (activeState === SMOOTHIE_ACTIVE_STATE_ALARM) {
+        if (phase === JOB_STREAM_ACTIVE) {
+          this.emit('serialport:read', 'Stopped the program: Smoothie halted and discarded its remaining lines.');
+          this.workflow.stop();
+        }
+        this.jobStreamReservation.release();
+        return;
+      }
+
+      if (phase !== JOB_STREAM_SETTLING) {
+        return;
+      }
+
+      if (activeState === SMOOTHIE_ACTIVE_STATE_HOLD) {
+        this.jobStreamReservation.stop({ held: true });
+        return;
+      }
+
+      if (!this.jobStreamReservation.hasUnansweredProgramLines() && (activeState === SMOOTHIE_ACTIVE_STATE_IDLE)) {
+        this.jobStreamReservation.release();
+      }
+    }
+
+    /**
+     * @brief Collects the job and manual-write state that the admission checks decide on.
+     * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
+     *   hasPartialManualLine } (see controllers/utils/client-requests.js)
+     */
+    getJobState() {
+      return {
+        reservationPhase: this.jobStreamReservation.getPhase(),
+        workflowState: this.workflow.state,
+        isProgramLoaded: (this.sender.state.total > 0),
+        isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
+        hasPartialManualLine: this.manualWrites.hasPartialLine(),
+      };
+    }
+
+    /**
      * @brief Checks whether a client request may go to Smoothie now.
      * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
      */
     checkClientRequest(request) {
       return checkClientRequestDuringJob(request, {
-        workflowState: this.workflow.state,
+        jobState: this.getJobState(),
         commandsDuringJob: SMOOTHIE_COMMANDS_DURING_JOB,
         realtimeCommandsDuringJob: SMOOTHIE_REALTIME_COMMANDS_DURING_JOB,
       });
@@ -1318,7 +1409,16 @@ class SmoothieController {
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message
      */
     checkProgramChange(description) {
-      return checkProgramChangeDuringJob(this.workflow.state, description);
+      return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the loaded program may start now.
+     * @param description - what asks for the start, for the refusal message (e.g. `command "gcode:start"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobStart(description) {
+      return checkJobStartRequest(this.getJobState(), description);
     }
 
     command(cmd, ...args) {
@@ -1377,6 +1477,15 @@ class SmoothieController {
           this.command('gcode:start');
         },
         'gcode:start': () => {
+          // Check and reserve the stream before the start hook, the Workflow, the Feeder or the
+          // Sender change anything, so a refused or duplicate Start has no side effects
+          const jobStart = this.checkJobStart('command "gcode:start"');
+          if (!jobStart.allowed) {
+            log.warn(jobStart.reason);
+            return;
+          }
+          this.jobStreamReservation.reserve();
+
           this.event.trigger('gcode:start');
 
           this.workflow.start();
@@ -1396,12 +1505,17 @@ class SmoothieController {
         'gcode:stop': () => {
           this.event.trigger('gcode:stop');
 
-          this.workflow.stop();
+          // The stopped job keeps the stream until its unanswered lines are answered and Smoothie is
+          // Idle. In Hold, Smoothie keeps the job's moves until a reset discards them; writing
+          // `resume` here would run them to the end.
+          const { sent, received } = this.sender.state;
+          const isHeld = (_.get(this.state, 'status.activeState', '') === SMOOTHIE_ACTIVE_STATE_HOLD);
 
-          const activeState = _.get(this.state, 'status.activeState', '');
-          if (activeState === SMOOTHIE_ACTIVE_STATE_HOLD) {
-            this.writeln('resume'); // resume
-          }
+          this.workflow.stop();
+          this.jobStreamReservation.stop({
+            unansweredProgramLines: sent - received,
+            held: isHeld,
+          });
         },
         'pause': () => {
           log.warn(`Warning: The "${cmd}" command is deprecated and will be removed in a future release.`);
@@ -1468,6 +1582,9 @@ class SmoothieController {
         },
         'reset': () => {
           this.workflow.stop();
+
+          // The job keeps the stream until Smoothie reports the halt that discards its moves
+          this.jobStreamReservation.stop({ held: true });
 
           this.feeder.reset();
 
@@ -1568,7 +1685,13 @@ class SmoothieController {
               return line.trim().length > 0;
             });
 
-          this.feeder.feed(data, context);
+          if (!this.feeder.feed(data, context)) {
+            // The Feeder is locked while a job owns the stream (e.g. lines of an event hook)
+            const reason = `Refused command "gcode" (${data.length} line(s)): the feeder is locked while a program owns the serial stream.`;
+            log.warn(reason);
+            this.emit('serialport:read', reason);
+            return;
+          }
 
           if (!this.feeder.isPending()) {
             this.feeder.next();
@@ -1734,6 +1857,10 @@ class SmoothieController {
 
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
+
+          // The job pauses at M6 and gives the Feeder to this sequence. Client requests stay
+          // refused while the job owns the stream, and Resume locks the Feeder again.
+          this.feeder.unlock();
 
           this.command('gcode', lines, context);
         },

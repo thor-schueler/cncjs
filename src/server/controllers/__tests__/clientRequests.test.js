@@ -34,6 +34,12 @@ const setup = (ControllerClass) => {
 };
 
 const command = (cmd, ...args) => ({ type: 'command', cmd, args });
+
+// Loads a program and starts it, so the job reserves the stream
+const startJob = (controller) => {
+  controller.command('gcode:load', 'a.gcode', 'G0 X1\nG0 X2');
+  controller.command('gcode:start');
+};
 const writeln = (data) => ({ type: 'writeln', data });
 const write = (data) => ({ type: 'write', data });
 
@@ -60,13 +66,13 @@ describe.each([
 
   test('lines are refused while a program runs and while it is paused', () => {
     const { controller } = setup(ControllerClass);
-    controller.workflow.start();
+    startJob(controller);
 
     expect(controller.checkClientRequest(writeln('M5')).reason).toMatch(/^Refused writeln "M5": a program is running/);
     expect(controller.checkClientRequest(command('gcode', 'M5')).allowed).toBe(false);
     expect(controller.checkClientRequest(command('macro:run', 'id')).allowed).toBe(false);
 
-    controller.workflow.pause();
+    controller.command('gcode:pause');
 
     expect(controller.checkClientRequest(write('M5\n')).reason).toMatch(/^Refused write "M5\\n": the program is paused/);
     expect(controller.checkClientRequest(command('homing')).allowed).toBe(false);
@@ -74,7 +80,7 @@ describe.each([
 
   test('job controls and reset stay available during a job', () => {
     const { controller } = setup(ControllerClass);
-    controller.workflow.start();
+    startJob(controller);
 
     ['feedhold', 'cyclestart', 'gcode:pause', 'gcode:resume', 'gcode:stop', 'reset'].forEach((cmd) => {
       expect(controller.checkClientRequest(command(cmd)).allowed).toBe(true);
@@ -83,8 +89,7 @@ describe.each([
 
   test('the loaded program can be neither replaced nor unloaded during a job', () => {
     const { controller } = setup(ControllerClass);
-    controller.command('gcode:load', 'a.gcode', 'G0 X1');
-    controller.workflow.start();
+    startJob(controller);
 
     expect(controller.checkClientRequest(command('gcode:load', 'b.gcode', 'G0 X2')).allowed).toBe(false);
     expect(controller.checkClientRequest(command('gcode:unload')).allowed).toBe(false);
@@ -103,7 +108,7 @@ describe.each([
 describe('Grbl realtime commands during a job', () => {
   test('a realtime character with at most one line ending is allowed, anything more is refused', () => {
     const { controller } = setup(GrblController);
-    controller.workflow.start();
+    startJob(controller);
 
     ['?', '?\n', '?\r\n', '!', '\x18', '\x85', '\x91'].forEach((data) => {
       expect(controller.checkClientRequest(write(data)).allowed).toBe(true);
@@ -120,7 +125,7 @@ describe('Grbl realtime commands during a job', () => {
 describe('Smoothie during a job', () => {
   test('only status and reset may be written; overrides are lines and are refused', () => {
     const { controller } = setup(SmoothieController);
-    controller.workflow.start();
+    startJob(controller);
 
     expect(controller.checkClientRequest(write('?')).allowed).toBe(true);
     expect(controller.checkClientRequest(write('\x18')).allowed).toBe(true);
@@ -143,7 +148,7 @@ describe('Smoothie during a job', () => {
 describe('Marlin during a job', () => {
   test('a write is refused and overrides are refused', () => {
     const { controller } = setup(MarlinController);
-    controller.workflow.start();
+    startJob(controller);
 
     expect(controller.checkClientRequest(write('?')).allowed).toBe(false);
     expect(controller.checkClientRequest(command('feedOverride', 10)).allowed).toBe(false);
@@ -153,7 +158,7 @@ describe('Marlin during a job', () => {
 describe('TinyG during a job', () => {
   test('hold, cycle start and reset may be written; queue flush, job kill, status query and jog cancel are refused', () => {
     const { controller } = setup(TinyGController);
-    controller.workflow.start();
+    startJob(controller);
 
     ['!', '~\n', '\x18'].forEach((data) => {
       expect(controller.checkClientRequest(write(data)).allowed).toBe(true);

@@ -1,0 +1,337 @@
+/* eslint-env jest */
+import config from '../../services/configstore';
+import GrblController from '../Grbl/GrblController';
+import MarlinController from '../Marlin/MarlinController';
+import SmoothieController from '../Smoothie/SmoothieController';
+import TinyGController from '../TinyG/TinyGController';
+import {
+  JOB_STREAM_ACTIVE,
+  JOB_STREAM_AWAITING_DISCARD,
+  JOB_STREAM_FREE,
+  JOB_STREAM_SETTLING,
+} from '../utils/job-stream-reservation';
+import { WRITE_SOURCE_SENDER, WRITE_SOURCE_SERVER } from '../constants';
+import { createController } from './helpers/createController';
+
+jest.mock('../../lib/logger', () => {
+  const createLogger = () => ({
+    error: jest.fn(),
+    warn: jest.fn(),
+    info: jest.fn(),
+    verbose: jest.fn(),
+    debug: jest.fn(),
+    silly: jest.fn(),
+  });
+  return {
+    __esModule: true,
+    default: () => createLogger(),
+    getLevel: jest.fn(() => 'info'),
+    setLevel: jest.fn(),
+  };
+});
+
+const activeControllers = [];
+
+const setup = (ControllerClass) => {
+  jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => defaultValue);
+  const { controller, writes } = createController(ControllerClass);
+  clearInterval(controller.queryTimer);
+  clearInterval(controller.timer?.query);
+  // An open, initialized connection: otherwise the first status report runs the asynchronous
+  // initController(), which outlives the test and fails once the controller is destroyed
+  controller.ready = true;
+  controller.initialized = true;
+  const reads = [];
+  controller.sockets.test = {
+    emit: (event, ...args) => {
+      if (event === 'serialport:read') {
+        reads.push(args[0]);
+      }
+    },
+  };
+  activeControllers.push(controller);
+  return { controller, writes, reads };
+};
+
+const written = (writes) => writes.map(({ data }) => data);
+const phaseOf = (controller) => controller.jobStreamReservation.getPhase();
+
+const GRBL_IDLE = '<Idle|MPos:0.000,0.000,0.000|FS:0,0>';
+const GRBL_STARTUP = 'Grbl 1.1h [\'$\' for help]';
+
+afterEach(() => {
+  while (activeControllers.length > 0) {
+    activeControllers.pop().destroy();
+  }
+  jest.restoreAllMocks();
+});
+
+describe('Grbl job stream reservation', () => {
+  const startJob = (controller, gcode = 'G0 X1\nG0 X2') => {
+    controller.command('gcode:load', 'a.gcode', gcode);
+    controller.command('gcode:start');
+  };
+
+  test('Start is refused, with no side effects, while a manual line is unanswered', () => {
+    const { controller, writes } = setup(GrblController);
+    controller.command('gcode', 'G4 P1');
+    controller.command('gcode:load', 'a.gcode', 'G0 X1');
+
+    controller.command('gcode:start');
+
+    expect(written(writes)).toEqual(['G4 P1\n']);
+    expect(controller.workflow.state).toBe('idle');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+
+    controller.runner.parse('ok');
+    controller.command('gcode:start');
+
+    expect(controller.workflow.state).toBe('running');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_ACTIVE);
+  });
+
+  test('a duplicate Start has no side effects', () => {
+    const { controller, writes } = setup(GrblController);
+    startJob(controller);
+    const writesAfterStart = writes.length;
+    const { sent, received } = controller.sender.state;
+
+    controller.command('gcode:start');
+
+    expect(writes).toHaveLength(writesAfterStart);
+    expect(controller.sender.state.sent).toBe(sent);
+    expect(controller.sender.state.received).toBe(received);
+  });
+
+  test('the feeder takes no lines while the job owns the stream, and says so', () => {
+    const { controller, writes, reads } = setup(GrblController);
+    startJob(controller);
+
+    controller.command('gcode', 'M5');
+
+    expect(written(writes)).not.toContain('M5\n');
+    expect(controller.feeder.size()).toBe(0);
+    expect(reads.some(line => line.startsWith('Refused command "gcode" (1 line(s))'))).toBe(true);
+  });
+
+  test('after Stop the stream stays reserved until the last reply is in and a later report shows Idle', () => {
+    const { controller, reads } = setup(GrblController);
+    startJob(controller);
+    const unanswered = controller.sender.state.sent - controller.sender.state.received;
+    expect(unanswered).toBeGreaterThan(1);
+
+    controller.command('gcode:stop');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+    expect(controller.checkClientRequest({ type: 'writeln', data: 'G0 X0' }).reason)
+      .toMatch(/the stopped program is still finishing/);
+
+    // One line still unanswered: Idle is no evidence yet
+    for (let i = 0; i < unanswered - 1; ++i) {
+      controller.runner.parse('ok');
+    }
+    controller.runner.parse(GRBL_IDLE);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+
+    controller.runner.parse('ok');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+    // The stopped job's replies are neither shown nor taken for manual replies
+    expect(reads).not.toContain('ok');
+
+    controller.runner.parse(GRBL_IDLE);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(controller.feeder.isLocked()).toBe(false);
+    expect(controller.checkJobStart('command "gcode:start"').allowed).toBe(true);
+  });
+
+  test('Stop in Hold refuses every cycle start until Grbl confirms a reset', () => {
+    const { controller, writes } = setup(GrblController);
+    startJob(controller);
+    controller.runner.state.status.activeState = 'Hold';
+    controller.state = controller.runner.state;
+
+    controller.command('gcode:stop');
+
+    expect(phaseOf(controller)).toBe(JOB_STREAM_AWAITING_DISCARD);
+    expect(controller.checkClientRequest({ type: 'write', data: '~' }).allowed).toBe(false);
+    expect(controller.checkClientRequest({ type: 'command', cmd: 'cyclestart', args: [] }).allowed).toBe(false);
+    expect(controller.checkClientRequest({ type: 'command', cmd: 'gcode:resume', args: [] }).reason)
+      .toMatch(/still has moves held in the controller\. Reset the controller/);
+    expect(controller.checkClientRequest({ type: 'command', cmd: 'reset', args: [] }).allowed).toBe(true);
+
+    // Sending the reset alone does not end the reservation
+    controller.command('reset');
+    expect(written(writes)).toContain('\x18');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_AWAITING_DISCARD);
+
+    controller.runner.parse(GRBL_STARTUP);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+  });
+
+  test('a reset during a running job stops the program once Grbl confirms it', () => {
+    const { controller, reads } = setup(GrblController);
+    startJob(controller);
+
+    controller.runner.parse('ALARM:1');
+    controller.runner.parse(GRBL_STARTUP);
+
+    expect(controller.workflow.state).toBe('idle');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(reads).toContain('Stopped the program: Grbl was reset and discarded its remaining lines.');
+  });
+
+  test('the tool-change sequence gets the feeder during the M6 pause, and Resume locks it again', () => {
+    const { controller } = setup(GrblController);
+    startJob(controller);
+    controller.command('gcode:pause');
+    expect(controller.feeder.isLocked()).toBe(true);
+
+    controller.command('tool:change');
+    expect(controller.feeder.isLocked()).toBe(false);
+
+    controller.command('gcode:resume');
+    expect(controller.feeder.isLocked()).toBe(true);
+  });
+
+  test('closing the connection ends the reservation', () => {
+    const { controller } = setup(GrblController);
+    startJob(controller);
+    controller.connection.isOpen = false;
+
+    controller.close(() => {});
+
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(controller.feeder.isLocked()).toBe(false);
+  });
+});
+
+describe('Marlin job stream reservation', () => {
+  test('after Stop the last reply is followed by an M400, and its ok frees the stream', () => {
+    const { controller, writes } = setup(MarlinController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X0\nG0 Y2');
+    controller.command('gcode:start');
+    // The serial connection's write filter keeps the last line written; the fake one does not
+    controller.history.writeSource = WRITE_SOURCE_SENDER;
+    controller.history.writeLine = 'G0 X0';
+
+    controller.command('gcode:stop');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+    expect(written(writes)).toEqual(['G0 X0\n']);
+
+    // The stopped program's line is answered: the server writes the motion barrier
+    controller.runner.emit('ok', { raw: 'ok' });
+    expect(written(writes)).toEqual(['G0 X0\n', 'M400\n']);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+    expect(controller.checkJobStart('command "gcode:start"').allowed).toBe(false);
+
+    // M400 is answered once the moves have finished
+    controller.history.writeSource = WRITE_SOURCE_SERVER;
+    controller.history.writeLine = 'M400';
+    controller.runner.emit('ok', { raw: 'ok' });
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+  });
+
+  test('a restart during a running job stops the program', () => {
+    const { controller, reads } = setup(MarlinController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X0\nG0 Y2');
+    controller.command('gcode:start');
+
+    controller.runner.emit('start', { raw: 'start' });
+
+    expect(controller.workflow.state).toBe('idle');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(reads).toContain('Stopped the program: Marlin restarted and discarded its remaining lines.');
+  });
+});
+
+describe('Smoothie job stream reservation', () => {
+  const SMOOTHIE_IDLE = '<Idle|MPos:0.0000,0.0000,0.0000|WPos:0.0000,0.0000,0.0000>';
+  const SMOOTHIE_ALARM = '<Alarm|MPos:0.0000,0.0000,0.0000|WPos:0.0000,0.0000,0.0000>';
+
+  const startJob = (controller) => {
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nG0 X2');
+    controller.command('gcode:start');
+  };
+
+  test('after Stop the stream stays reserved until every line is answered and a report shows Idle', () => {
+    const { controller } = setup(SmoothieController);
+    startJob(controller);
+    const unanswered = controller.sender.state.sent - controller.sender.state.received;
+
+    controller.command('gcode:stop');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+
+    for (let i = 0; i < unanswered; ++i) {
+      controller.runner.parse('ok');
+    }
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+
+    controller.runner.parse(SMOOTHIE_IDLE);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+  });
+
+  test('Stop in Hold writes nothing and waits until the halt after a reset discards the moves', () => {
+    const { controller, writes } = setup(SmoothieController);
+    startJob(controller);
+    controller.state = { status: { activeState: 'Hold' } };
+    const writesBeforeStop = written(writes);
+
+    controller.command('gcode:stop');
+
+    expect(written(writes)).toEqual(writesBeforeStop);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_AWAITING_DISCARD);
+
+    controller.command('reset');
+    controller.runner.parse(SMOOTHIE_ALARM);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+  });
+
+  test('a halt during a running job stops the program', () => {
+    const { controller, reads } = setup(SmoothieController);
+    startJob(controller);
+
+    controller.runner.parse(SMOOTHIE_ALARM);
+
+    expect(controller.workflow.state).toBe('idle');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(reads).toContain('Stopped the program: Smoothie halted and discarded its remaining lines.');
+  });
+});
+
+describe('TinyG job stream reservation', () => {
+  test('after Stop the stream stays reserved until the line is answered, the machine stopped and the planner is empty', () => {
+    const { controller } = setup(TinyGController);
+    controller.command('gcode:load', 'a.nc', 'G21\nG90');
+    controller.command('gcode:start');
+
+    controller.command('gcode:stop');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+
+    controller.runner.parse('{"qr":28}');
+    controller.runner.parse('{"sr":{"stat":3}}');
+    // The program line is still unanswered
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+
+    controller.runner.parse('{"r":{},"f":[1,0,4]}');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+  });
+
+  test('Stop in Hold waits until the planner is flushed', () => {
+    const { controller } = setup(TinyGController);
+    controller.command('gcode:load', 'a.nc', 'G21\nG90');
+    controller.command('gcode:start');
+    controller.runner.parse('{"sr":{"stat":6}}');
+
+    controller.command('gcode:stop');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_AWAITING_DISCARD);
+    expect(controller.checkClientRequest({ type: 'write', data: '~' }).allowed).toBe(false);
+
+    controller.runner.parse('{"qr":28}');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_AWAITING_DISCARD);
+
+    // After the queue flush the machine has stopped with an empty planner
+    controller.runner.parse('{"sr":{"stat":3}}');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+  });
+});

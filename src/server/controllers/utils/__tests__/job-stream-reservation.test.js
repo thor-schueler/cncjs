@@ -1,0 +1,102 @@
+/* eslint-env jest */
+import Feeder from '../../../lib/Feeder';
+import JobStreamReservation, {
+  JOB_STREAM_ACTIVE,
+  JOB_STREAM_AWAITING_DISCARD,
+  JOB_STREAM_FREE,
+  JOB_STREAM_SETTLING,
+} from '../job-stream-reservation';
+
+const setup = () => {
+  const feeder = new Feeder({});
+  const reservation = new JobStreamReservation({ feeder });
+  return { feeder, reservation };
+};
+
+describe('JobStreamReservation', () => {
+  test('is free by default and leaves the feeder unlocked', () => {
+    const { feeder, reservation } = setup();
+
+    expect(reservation.getPhase()).toBe(JOB_STREAM_FREE);
+    expect(reservation.isFree()).toBe(true);
+    expect(feeder.isLocked()).toBe(false);
+  });
+
+  test('reserve locks the feeder; a second reserve changes nothing', () => {
+    const { feeder, reservation } = setup();
+
+    expect(reservation.reserve()).toBe(true);
+    expect(reservation.getPhase()).toBe(JOB_STREAM_ACTIVE);
+    expect(feeder.isLocked()).toBe(true);
+
+    expect(reservation.reserve()).toBe(false);
+    expect(reservation.getPhase()).toBe(JOB_STREAM_ACTIVE);
+  });
+
+  test('stop keeps the stream reserved while the stopped job settles', () => {
+    const { feeder, reservation } = setup();
+    reservation.reserve();
+
+    reservation.stop({ unansweredProgramLines: 2 });
+
+    expect(reservation.getPhase()).toBe(JOB_STREAM_SETTLING);
+    expect(reservation.hasUnansweredProgramLines()).toBe(true);
+    expect(feeder.isLocked()).toBe(true);
+  });
+
+  test('a stop while held waits for a discard', () => {
+    const { reservation } = setup();
+    reservation.reserve();
+
+    reservation.stop({ unansweredProgramLines: 1, held: true });
+
+    expect(reservation.getPhase()).toBe(JOB_STREAM_AWAITING_DISCARD);
+  });
+
+  test('a later stop keeps the unanswered lines of the first one and never leaves the discard wait', () => {
+    const { reservation } = setup();
+    reservation.reserve();
+    reservation.stop({ unansweredProgramLines: 2 });
+
+    reservation.stop({ unansweredProgramLines: 9, held: true });
+    expect(reservation.getPhase()).toBe(JOB_STREAM_AWAITING_DISCARD);
+    expect(reservation.toJSON().unansweredProgramLines).toBe(2);
+
+    reservation.stop({ held: false });
+    expect(reservation.getPhase()).toBe(JOB_STREAM_AWAITING_DISCARD);
+  });
+
+  test('stop does nothing while the stream is free', () => {
+    const { reservation } = setup();
+
+    reservation.stop({ unansweredProgramLines: 3, held: true });
+
+    expect(reservation.getPhase()).toBe(JOB_STREAM_FREE);
+  });
+
+  test('takes as many replies as the stopped job has unanswered lines, then none', () => {
+    const { reservation } = setup();
+    reservation.reserve();
+
+    // While the job is active, its replies go to the Sender, not here
+    expect(reservation.noteProgramReply()).toBe(false);
+
+    reservation.stop({ unansweredProgramLines: 2 });
+    expect(reservation.noteProgramReply()).toBe(true);
+    expect(reservation.noteProgramReply()).toBe(true);
+    expect(reservation.noteProgramReply()).toBe(false);
+    expect(reservation.hasUnansweredProgramLines()).toBe(false);
+  });
+
+  test('release frees the stream and unlocks the feeder', () => {
+    const { feeder, reservation } = setup();
+    reservation.reserve();
+    reservation.stop({ unansweredProgramLines: 1 });
+
+    reservation.release();
+
+    expect(reservation.getPhase()).toBe(JOB_STREAM_FREE);
+    expect(reservation.hasUnansweredProgramLines()).toBe(false);
+    expect(feeder.isLocked()).toBe(false);
+  });
+});

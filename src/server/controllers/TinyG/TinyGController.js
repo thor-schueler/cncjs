@@ -47,8 +47,16 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
-import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
+import {
+  checkClientRequestDuringJob,
+  checkJobStartRequest,
+  checkProgramChangeDuringJob,
+} from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import JobStreamReservation, {
+  JOB_STREAM_AWAITING_DISCARD,
+  JOB_STREAM_SETTLING,
+} from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
@@ -62,6 +70,7 @@ import {
   TINYG_STATUS_CODES,
   TINYG_COMMANDS_DURING_JOB,
   TINYG_SINGLE_CHARACTER_COMMANDS_DURING_JOB,
+  TINYG_MACHINE_STATE_HOLD,
 } from './constants';
 
 const SENDER_STATUS_NONE = 'none';
@@ -404,6 +413,10 @@ class TinyGController {
       this.feeder.on('hold', noop);
       this.feeder.on('unhold', noop);
 
+      // The job's reservation of the serial stream, from Start until the stopped job has settled.
+      // It locks the Feeder while the job owns the stream.
+      this.jobStreamReservation = new JobStreamReservation({ feeder: this.feeder });
+
       // Sender
       this.sender = new Sender(SP_TYPE_SEND_RESPONSE, {
         // https://github.com/synthetos/g2/wiki/JSON-Active-Comments
@@ -579,6 +592,11 @@ class TinyGController {
 
         // Reset feeder prior to resume program execution
         this.feeder.reset();
+
+        // A tool-change sequence had the Feeder during the pause; the job owns the stream again
+        if (!this.jobStreamReservation.isFree()) {
+          this.feeder.lock();
+        }
 
         // Resume program execution
         this.sender.unhold();
@@ -780,6 +798,13 @@ class TinyGController {
 
         console.assert(this.workflow.state !== WORKFLOW_STATE_RUNNING, `workflow.state !== '${WORKFLOW_STATE_RUNNING}'`);
 
+        // A late response to a line of the stopped program: it is no manual line's response
+        if (this.jobStreamReservation.noteProgramReply()) {
+          log.debug('Received a response to a line of the stopped program');
+          this.settleStoppedJob();
+          return;
+        }
+
         // The response to a line from a client, a macro or the feeder
         this.manualWrites.noteReply();
 
@@ -791,6 +816,8 @@ class TinyGController {
         log.silly(`planner queue: qr=${qr}, lw=${TINYG_PLANNER_BUFFER_LOW_WATER_MARK}, hw=${TINYG_PLANNER_BUFFER_HIGH_WATER_MARK}`);
 
         this.state.qr = qr;
+
+        this.settleStoppedJob();
 
         if (qr <= TINYG_PLANNER_BUFFER_LOW_WATER_MARK) {
           this.blocked = true;
@@ -851,6 +878,7 @@ class TinyGController {
       });
 
       this.runner.on('sr', (sr) => {
+        this.settleStoppedJob();
       });
 
       this.runner.on('fb', (fb) => {
@@ -1294,6 +1322,9 @@ class TinyGController {
       // No reply will arrive for lines written to the closed connection
       this.manualWrites.reset();
 
+      // The closed connection ends the job's hold on the stream
+      this.jobStreamReservation.release();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1400,13 +1431,61 @@ class TinyGController {
     // ^d           Kill Job        Trigger ALARM to kill current job. Send {clear:n}, M2 or M30 to end ALARM state
     // ^x           Reset Board     Perform hardware reset to restart the board
     /**
+     * @brief Moves a stopped job's reservation on from the reports. Hold keeps the job's moves in the
+     *   planner until a queue flush or a reset discards them. The job has settled when the machine
+     *   state is Ready, Stop or End and the queue report shows an empty planner, with every program
+     *   line answered (after a flush or a reset, the discarded lines get no response).
+     */
+    settleStoppedJob() {
+      const phase = this.jobStreamReservation.getPhase();
+
+      if ((phase !== JOB_STREAM_SETTLING) && (phase !== JOB_STREAM_AWAITING_DISCARD)) {
+        return;
+      }
+
+      const machineState = _.get(this.runner.state, 'sr.machineState');
+      if ((phase === JOB_STREAM_SETTLING) && (machineState === TINYG_MACHINE_STATE_HOLD)) {
+        this.jobStreamReservation.stop({ held: true });
+        return;
+      }
+
+      const plannerBufferPoolSize = this.runner.plannerBufferPoolSize;
+      const isPlannerEmpty = (plannerBufferPoolSize > 0) && (_.get(this.runner.state, 'qr') >= plannerBufferPoolSize);
+      if (!isPlannerEmpty || !this.runner.isIdle()) {
+        return;
+      }
+
+      if ((phase === JOB_STREAM_SETTLING) && this.jobStreamReservation.hasUnansweredProgramLines()) {
+        return;
+      }
+
+      this.jobStreamReservation.release();
+    }
+
+    /**
+     * @brief Collects the job and manual-write state that the admission checks decide on.
+     * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
+     *   hasPartialManualLine } (see controllers/utils/client-requests.js)
+     */
+    getJobState() {
+      return {
+        reservationPhase: this.jobStreamReservation.getPhase(),
+        workflowState: this.workflow.state,
+        isProgramLoaded: (this.sender.state.total > 0),
+        isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
+        hasPartialManualLine: this.manualWrites.hasPartialLine(),
+      };
+    }
+
+    /**
      * @brief Checks whether a client request may go to TinyG now.
      * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
      */
     checkClientRequest(request) {
       return checkClientRequestDuringJob(request, {
-        workflowState: this.workflow.state,
+        jobState: this.getJobState(),
         commandsDuringJob: TINYG_COMMANDS_DURING_JOB,
         realtimeCommandsDuringJob: TINYG_SINGLE_CHARACTER_COMMANDS_DURING_JOB,
       });
@@ -1418,7 +1497,16 @@ class TinyGController {
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message
      */
     checkProgramChange(description) {
-      return checkProgramChangeDuringJob(this.workflow.state, description);
+      return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the loaded program may start now.
+     * @param description - what asks for the start, for the refusal message (e.g. `command "gcode:start"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobStart(description) {
+      return checkJobStartRequest(this.getJobState(), description);
     }
 
     command(cmd, ...args) {
@@ -1477,6 +1565,15 @@ class TinyGController {
           this.command('gcode:start');
         },
         'gcode:start': () => {
+          // Check and reserve the stream before the start hook, the Workflow, the Feeder or the
+          // Sender change anything, so a refused or duplicate Start has no side effects
+          const jobStart = this.checkJobStart('command "gcode:start"');
+          if (!jobStart.allowed) {
+            log.warn(jobStart.reason);
+            return;
+          }
+          this.jobStreamReservation.reserve();
+
           this.event.trigger('gcode:start');
 
           this.workflow.start();
@@ -1496,7 +1593,17 @@ class TinyGController {
         'gcode:stop': () => {
           this.event.trigger('gcode:stop');
 
+          // The stopped job keeps the stream until its unanswered lines are answered, the machine has
+          // stopped and the planner is empty. In Hold, TinyG keeps the job's moves until a queue flush
+          // or a reset discards them.
+          const { sent, received } = this.sender.state;
+          const isHeld = (_.get(this.runner.state, 'sr.machineState') === TINYG_MACHINE_STATE_HOLD);
+
           this.workflow.stop();
+          this.jobStreamReservation.stop({
+            unansweredProgramLines: sent - received,
+            held: isHeld,
+          });
 
           const [options] = args;
           const { force = false } = { ...options };
@@ -1590,6 +1697,10 @@ class TinyGController {
         },
         'reset': () => {
           this.workflow.stop();
+
+          // The job keeps the stream until TinyG reports an empty planner after the reset
+          this.jobStreamReservation.stop({ held: true });
+
           this.feeder.reset();
           this.write('\x18'); // reset board (^x)
 
@@ -1719,7 +1830,13 @@ class TinyGController {
               return line.trim().length > 0;
             });
 
-          this.feeder.feed(data, context);
+          if (!this.feeder.feed(data, context)) {
+            // The Feeder is locked while a job owns the stream (e.g. lines of an event hook)
+            const reason = `Refused command "gcode" (${data.length} line(s)): the feeder is locked while a program owns the serial stream.`;
+            log.warn(reason);
+            this.emit('serialport:read', reason);
+            return;
+          }
 
           if (!this.feeder.isPending()) {
             this.feeder.next();
@@ -1885,6 +2002,10 @@ class TinyGController {
 
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
+
+          // The job pauses at M6 and gives the Feeder to this sequence. Client requests stay
+          // refused while the job owns the stream, and Resume locks the Feeder again.
+          this.feeder.unlock();
 
           this.command('gcode', lines, context);
         },

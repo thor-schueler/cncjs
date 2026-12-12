@@ -15,6 +15,7 @@ import {
   WRITE_SOURCE_CLIENT,
   WRITE_SOURCE_FEEDER,
   WRITE_SOURCE_SENDER,
+  WRITE_SOURCE_SERVER,
 } from '../../constants';
 import { createController } from '../../__tests__/helpers/createController';
 
@@ -403,12 +404,25 @@ describe('MarlinController', () => {
       setup();
       controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
       controller.command('gcode:start');
+      // The serial connection's write filter keeps the last line written; the fake one does not
+      controller.history.writeSource = WRITE_SOURCE_SENDER;
+      controller.history.writeLine = 'G0 X0';
       controller.command('gcode:stop');
       expect(controller.workflow.state).toBe('idle');
       expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
 
+      // A new start waits until the stopped program's line is answered and an M400 confirms that
+      // its moves have finished
       controller.command('gcode:start');
-      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 X0\n']);
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
+
+      controller.runner.emit('ok', { raw: 'ok' });
+      controller.history.writeSource = WRITE_SOURCE_SERVER;
+      controller.history.writeLine = 'M400';
+      controller.runner.emit('ok', { raw: 'ok' });
+
+      controller.command('gcode:start');
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'M400\n', 'G0 X0\n']);
     });
 
     test('gcode:unload clears the sender', () => {

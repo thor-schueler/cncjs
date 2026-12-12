@@ -336,7 +336,7 @@ describe('SmoothieController', () => {
       expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n']);
     });
 
-    test('gcode:stop writes resume when the active state is Hold', () => {
+    test('gcode:stop writes nothing when the active state is Hold: resume would run the held moves', () => {
       const { controller, writes } = create();
 
       controller.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
@@ -345,7 +345,8 @@ describe('SmoothieController', () => {
       controller.state = { status: { activeState: SMOOTHIE_ACTIVE_STATE_HOLD } };
       controller.command('gcode:stop');
 
-      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n', 'resume\n']);
+      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n']);
+      expect(controller.jobStreamReservation.getPhase()).toBe('awaiting-discard');
     });
 
     test('gcode:unload clears the sender without writing', () => {
@@ -367,7 +368,7 @@ describe('SmoothieController', () => {
       }],
       ['stop', 'gcode:stop', (ctl) => {
         ctl.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
-        ctl.state = { status: { activeState: SMOOTHIE_ACTIVE_STATE_HOLD } };
+        ctl.command('gcode:start');
       }],
       ['pause', 'gcode:pause', (ctl) => {
         ctl.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
@@ -426,7 +427,7 @@ describe('SmoothieController', () => {
       expect(written(writes)).toEqual(['G0 X5\n', 'resume\n', 'G0 X6\n']);
     });
 
-    test('feeder:start does nothing while a program is running', () => {
+    test('feeder:start does nothing while a program is running, and the feeder takes no lines then', () => {
       const { controller, writes } = create();
 
       controller.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
@@ -434,7 +435,7 @@ describe('SmoothieController', () => {
       controller.command('feeder:feed', 'G0 X5');
       controller.command('feeder:start');
 
-      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'G0 X5\n']);
+      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n']);
     });
 
     test('feeder:stop drops queued lines', () => {

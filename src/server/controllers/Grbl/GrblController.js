@@ -46,14 +46,21 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
-import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
+import {
+  checkClientRequestDuringJob,
+  checkJobStartRequest,
+  checkProgramChangeDuringJob,
+} from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import JobStreamReservation, { JOB_STREAM_ACTIVE, JOB_STREAM_SETTLING } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
 import {
   GRBL,
+  GRBL_ACTIVE_STATE_DOOR,
+  GRBL_ACTIVE_STATE_IDLE,
   GRBL_ACTIVE_STATE_RUN,
   GRBL_ACTIVE_STATE_HOLD,
   GRBL_REALTIME_COMMANDS,
@@ -378,6 +385,10 @@ class GrblController {
       this.feeder.on('hold', noop);
       this.feeder.on('unhold', noop);
 
+      // The job's reservation of the serial stream, from Start until the stopped job has settled.
+      // It locks the Feeder while the job owns the stream.
+      this.jobStreamReservation = new JobStreamReservation({ feeder: this.feeder });
+
       // Sender
       this.sender = new Sender(SP_TYPE_CHAR_COUNTING, {
         // Deduct the buffer size to prevent from buffer overrun
@@ -545,6 +556,11 @@ class GrblController {
         // Reset feeder prior to resume program execution
         this.feeder.reset();
 
+        // A tool-change sequence had the Feeder during the pause; the job owns the stream again
+        if (!this.jobStreamReservation.isFree()) {
+          this.feeder.lock();
+        }
+
         // Resume program execution
         this.sender.unhold();
         this.sender.next();
@@ -556,6 +572,8 @@ class GrblController {
       this.runner.on('raw', noop);
 
       this.runner.on('status', (res) => {
+        this.settleStoppedJob(res.activeState);
+
         /**
          * Handle the scenario where a startup message is not received during UART communication.
          * A status query (?) will be issued in the `queryActivity` function.
@@ -644,6 +662,12 @@ class GrblController {
           return;
         }
 
+        // A late reply to a line of the stopped program: it is no manual line's reply
+        if (this.jobStreamReservation.noteProgramReply()) {
+          log.debug('Received a reply to a line of the stopped program');
+          return;
+        }
+
         this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
@@ -694,6 +718,12 @@ class GrblController {
           this.sender.ack();
           this.sender.next();
 
+          return;
+        }
+
+        // A late error for a line of the stopped program: show it, it is no manual line's reply
+        if (this.jobStreamReservation.noteProgramReply()) {
+          this.emit('serialport:read', error ? `error:${code} (${error.message})` : res.raw);
           return;
         }
 
@@ -864,6 +894,16 @@ class GrblController {
 
         // The startup message follows a reset, which discards the lines Grbl has not answered
         this.manualWrites.reset();
+
+        // The reset (a reset command, an alarm or a power cycle) also discarded the job's lines and
+        // moves: a running job cannot continue, and a stopped one has nothing left to settle
+        if (!this.jobStreamReservation.isFree()) {
+          if (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) {
+            this.emit('serialport:read', 'Stopped the program: Grbl was reset and discarded its remaining lines.');
+            this.workflow.stop();
+          }
+          this.jobStreamReservation.release();
+        }
 
         if (!this.ready) {
           // The startup message always prints upon startup, after a reset, or at program end.
@@ -1297,6 +1337,9 @@ class GrblController {
       // No reply will arrive for lines written to the closed connection
       this.manualWrites.reset();
 
+      // The closed connection ends the job's hold on the stream
+      this.jobStreamReservation.release();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1396,13 +1439,51 @@ class GrblController {
     }
 
     /**
+     * @brief Moves a stopped job's reservation on from a status report. Hold or Door keeps the job's
+     *   moves in Grbl, so only a reset can discard them; Idle with every program line answered means
+     *   the job has settled. Grbl writes replies and status reports in order, so a report read after
+     *   the last reply describes the machine after that reply.
+     * @param activeState - the active state from the status report
+     */
+    settleStoppedJob(activeState) {
+      if (this.jobStreamReservation.getPhase() !== JOB_STREAM_SETTLING) {
+        return;
+      }
+
+      if ((activeState === GRBL_ACTIVE_STATE_HOLD) || (activeState === GRBL_ACTIVE_STATE_DOOR)) {
+        this.jobStreamReservation.stop({ held: true });
+        return;
+      }
+
+      if (!this.jobStreamReservation.hasUnansweredProgramLines() && (activeState === GRBL_ACTIVE_STATE_IDLE)) {
+        this.jobStreamReservation.release();
+      }
+    }
+
+    /**
+     * @brief Collects the job and manual-write state that the admission checks decide on.
+     * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
+     *   hasPartialManualLine } (see controllers/utils/client-requests.js)
+     */
+    getJobState() {
+      return {
+        reservationPhase: this.jobStreamReservation.getPhase(),
+        workflowState: this.workflow.state,
+        isProgramLoaded: (this.sender.state.total > 0),
+        isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
+        hasPartialManualLine: this.manualWrites.hasPartialLine(),
+      };
+    }
+
+    /**
      * @brief Checks whether a client request may go to Grbl now.
      * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
      */
     checkClientRequest(request) {
       return checkClientRequestDuringJob(request, {
-        workflowState: this.workflow.state,
+        jobState: this.getJobState(),
         commandsDuringJob: GRBL_COMMANDS_DURING_JOB,
         realtimeCommandsDuringJob: GRBL_REALTIME_COMMANDS,
       });
@@ -1414,7 +1495,16 @@ class GrblController {
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message
      */
     checkProgramChange(description) {
-      return checkProgramChangeDuringJob(this.workflow.state, description);
+      return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the loaded program may start now.
+     * @param description - what asks for the start, for the refusal message (e.g. `command "gcode:start"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobStart(description) {
+      return checkJobStartRequest(this.getJobState(), description);
     }
 
     command(cmd, ...args) {
@@ -1473,6 +1563,15 @@ class GrblController {
           this.command('gcode:start');
         },
         'gcode:start': () => {
+          // Check and reserve the stream before the start hook, the Workflow, the Feeder or the
+          // Sender change anything, so a refused or duplicate Start has no side effects
+          const jobStart = this.checkJobStart('command "gcode:start"');
+          if (!jobStart.allowed) {
+            log.warn(jobStart.reason);
+            return;
+          }
+          this.jobStreamReservation.reserve();
+
           this.event.trigger('gcode:start');
 
           this.workflow.start();
@@ -1492,7 +1591,16 @@ class GrblController {
         'gcode:stop': async () => {
           this.event.trigger('gcode:stop');
 
+          // The stopped job keeps the stream until its unanswered lines are answered and Grbl is
+          // Idle. In Hold, Grbl keeps the job's moves until a reset discards them.
+          const { sent, received } = this.sender.state;
+          const isHeld = (_.get(this.state, 'status.activeState', '') === GRBL_ACTIVE_STATE_HOLD);
+
           this.workflow.stop();
+          this.jobStreamReservation.stop({
+            unansweredProgramLines: sent - received,
+            held: isHeld,
+          });
 
           const [options] = args;
           const { force = false } = { ...options };
@@ -1575,6 +1683,9 @@ class GrblController {
         },
         'reset': () => {
           this.workflow.stop();
+
+          // The job keeps the stream until Grbl's startup message confirms the reset
+          this.jobStreamReservation.stop({ held: true });
 
           this.feeder.reset();
 
@@ -1677,7 +1788,13 @@ class GrblController {
               return line.trim().length > 0;
             });
 
-          this.feeder.feed(data, context);
+          if (!this.feeder.feed(data, context)) {
+            // The Feeder is locked while a job owns the stream (e.g. lines of an event hook)
+            const reason = `Refused command "gcode" (${data.length} line(s)): the feeder is locked while a program owns the serial stream.`;
+            log.warn(reason);
+            this.emit('serialport:read', reason);
+            return;
+          }
 
           if (!this.feeder.isPending()) {
             this.feeder.next();
@@ -1843,6 +1960,10 @@ class GrblController {
 
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
+
+          // The job pauses at M6 and gives the Feeder to this sequence. Client requests stay
+          // refused while the job owns the stream, and Resume locks the Feeder again.
+          this.feeder.unlock();
 
           this.command('gcode', lines, context);
         },

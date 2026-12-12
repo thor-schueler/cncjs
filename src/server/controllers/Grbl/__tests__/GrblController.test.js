@@ -385,8 +385,11 @@ describe('GrblController', () => {
       const { controller, writes } = setup();
 
       controller.command('gcode', ['G0 X0']);
+      // Start waits until the manual line is answered
+      controller.runner.parse('ok');
       controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
       controller.command('gcode:start');
+      expect(controller.workflow.state).toBe(WORKFLOW_STATE_RUNNING);
       const writesAfterStart = writes.length;
       controller.command('feeder:start');
 

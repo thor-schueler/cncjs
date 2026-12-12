@@ -329,10 +329,12 @@ describe('TinyGController', () => {
     test('feeder:start is a no-op while a program is running', () => {
       const { controller, writes } = setupController();
 
+      controller.command('gcode:load', 'test.nc', 'G21\nG90');
       controller.command('gcode:start');
+      const writesAfterStart = data(writes);
       controller.command('feeder:start');
 
-      expect(writes).toEqual([]);
+      expect(data(writes)).toEqual(writesAfterStart);
     });
 
     test('feeder:stop clears the queue without writing', () => {

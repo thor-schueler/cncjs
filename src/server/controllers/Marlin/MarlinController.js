@@ -48,8 +48,13 @@ import {
   WRITE_SOURCE_SENDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
-import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
+import {
+  checkClientRequestDuringJob,
+  checkJobStartRequest,
+  checkProgramChangeDuringJob,
+} from '../utils/client-requests';
 import { isM0, isM1, isM6, isM109, isM190, replaceM6 } from '../utils/gcode';
+import JobStreamReservation, { JOB_STREAM_ACTIVE, JOB_STREAM_SETTLING } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import MarlinRunner from './MarlinRunner';
@@ -62,6 +67,9 @@ import {
 } from './constants';
 
 const log = logger('controller:Marlin');
+
+// Marlin answers M400 once its planned moves have finished; it has no Idle report
+const MOTION_BARRIER = 'M400';
 const noop = _.noop;
 
 class MarlinController {
@@ -568,6 +576,10 @@ class MarlinController {
       this.feeder.on('hold', noop);
       this.feeder.on('unhold', noop);
 
+      // The job's reservation of the serial stream, from Start until the stopped job has settled.
+      // It locks the Feeder while the job owns the stream.
+      this.jobStreamReservation = new JobStreamReservation({ feeder: this.feeder });
+
       // Sender
       this.sender = new Sender(SP_TYPE_SEND_RESPONSE, {
         dataFilter: (line, context) => {
@@ -757,6 +769,11 @@ class MarlinController {
         // Reset feeder prior to resume program execution
         this.feeder.reset();
 
+        // A tool-change sequence had the Feeder during the pause; the job owns the stream again
+        if (!this.jobStreamReservation.isFree()) {
+          this.feeder.lock();
+        }
+
         // Resume program execution
         this.sender.unhold();
         this.sender.next();
@@ -772,6 +789,16 @@ class MarlinController {
 
         // Marlin restarted: it answers nothing written before
         this.manualWrites.reset();
+
+        // The restart also discarded the job's lines and moves: a running job cannot continue, and a
+        // stopped one has nothing left to settle
+        if (!this.jobStreamReservation.isFree()) {
+          if (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) {
+            this.emit('serialport:read', 'Stopped the program: Marlin restarted and discarded its remaining lines.');
+            this.workflow.stop();
+          }
+          this.jobStreamReservation.release();
+        }
         // Marlin sends 'start' as the first message after
         // power-on, but not when the serial port is closed and
         // then re-opened.  Marlin has no software-initiated
@@ -891,6 +918,9 @@ class MarlinController {
       this.runner.on('ok', (res) => {
         log.silly(`controller.on('ok'): source=${this.history.writeSource}, line=${JSON.stringify(this.history.writeLine)}, res=${JSON.stringify(res)}`);
 
+        // The line this ok answers; the history is cleared further down
+        const { writeSource, writeLine } = this.history;
+
         // Not the reply to a program line or to the controller's own query. The history keeps only
         // the last line written, so an ok without a source answers a further line of a raw write.
         if (!_.includes([WRITE_SOURCE_SENDER, WRITE_SOURCE_SERVER], this.history.writeSource)) {
@@ -931,6 +961,11 @@ class MarlinController {
 
         this.history.writeSource = null;
         this.history.writeLine = '';
+
+        // A stopped job's reply or its motion barrier: nothing else may be written yet
+        if (this.settleStoppedJob({ writeSource, writeLine })) {
+          return;
+        }
 
         // Perform preemptive query to prevent starvation
         const now = new Date().getTime();
@@ -1294,6 +1329,9 @@ class MarlinController {
       // No reply will arrive for lines written to the closed connection
       this.manualWrites.reset();
 
+      // The closed connection ends the job's hold on the stream
+      this.jobStreamReservation.release();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1393,13 +1431,63 @@ class MarlinController {
     }
 
     /**
+     * @brief Settles a stopped job from the line an ok answers. Its program line's ok counts down the
+     *   unanswered lines; once all are answered, the server writes an M400, and the M400's ok means
+     *   the job's moves have finished and releases the stream.
+     * @param writeSource - the source of the line the ok answers, or null if none is outstanding
+     * @param writeLine - the line the ok answers
+     * @return true if a line for the stopped job is now outstanding and nothing else may be written
+     */
+    settleStoppedJob({ writeSource, writeLine }) {
+      if (this.jobStreamReservation.getPhase() !== JOB_STREAM_SETTLING) {
+        return false;
+      }
+
+      if ((writeSource === WRITE_SOURCE_SERVER) && (writeLine === MOTION_BARRIER)) {
+        this.jobStreamReservation.release();
+        return false;
+      }
+
+      if (writeSource === WRITE_SOURCE_SENDER) {
+        this.jobStreamReservation.noteProgramReply();
+      }
+
+      if (this.jobStreamReservation.hasUnansweredProgramLines()) {
+        return true;
+      }
+
+      this.connection.write(`${MOTION_BARRIER}\n`, {
+        source: WRITE_SOURCE_SERVER
+      });
+      log.silly(`> ${MOTION_BARRIER}`);
+
+      return true;
+    }
+
+    /**
+     * @brief Collects the job and manual-write state that the admission checks decide on.
+     * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
+     *   hasPartialManualLine } (see controllers/utils/client-requests.js)
+     */
+    getJobState() {
+      return {
+        reservationPhase: this.jobStreamReservation.getPhase(),
+        workflowState: this.workflow.state,
+        isProgramLoaded: (this.sender.state.total > 0),
+        isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
+        hasPartialManualLine: this.manualWrites.hasPartialLine(),
+      };
+    }
+
+    /**
      * @brief Checks whether a client request may go to Marlin now.
      * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
      */
     checkClientRequest(request) {
       return checkClientRequestDuringJob(request, {
-        workflowState: this.workflow.state,
+        jobState: this.getJobState(),
         commandsDuringJob: MARLIN_COMMANDS_DURING_JOB,
         realtimeCommandsDuringJob: [], // Marlin has no realtime commands
       });
@@ -1411,7 +1499,16 @@ class MarlinController {
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message
      */
     checkProgramChange(description) {
-      return checkProgramChangeDuringJob(this.workflow.state, description);
+      return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the loaded program may start now.
+     * @param description - what asks for the start, for the refusal message (e.g. `command "gcode:start"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobStart(description) {
+      return checkJobStartRequest(this.getJobState(), description);
     }
 
     command(cmd, ...args) {
@@ -1470,6 +1567,15 @@ class MarlinController {
           this.command('gcode:start');
         },
         'gcode:start': () => {
+          // Check and reserve the stream before the start hook, the Workflow, the Feeder or the
+          // Sender change anything, so a refused or duplicate Start has no side effects
+          const jobStart = this.checkJobStart('command "gcode:start"');
+          if (!jobStart.allowed) {
+            log.warn(jobStart.reason);
+            return;
+          }
+          this.jobStreamReservation.reserve();
+
           this.event.trigger('gcode:start');
 
           this.workflow.start();
@@ -1489,7 +1595,17 @@ class MarlinController {
         'gcode:stop': () => {
           this.event.trigger('gcode:stop');
 
+          // The stopped job keeps the stream until its unanswered line is answered and an M400
+          // confirms that its moves have finished
+          const { sent, received } = this.sender.state;
+
           this.workflow.stop();
+          this.jobStreamReservation.stop({ unansweredProgramLines: sent - received });
+
+          // Nothing is waiting for a reply: Marlin can take the motion barrier now
+          if (!this.history.writeSource) {
+            this.settleStoppedJob({ writeSource: null, writeLine: '' });
+          }
         },
         'pause': () => {
           log.warn(`Warning: The "${cmd}" command is deprecated and will be removed in a future release.`);
@@ -1545,6 +1661,10 @@ class MarlinController {
         },
         'reset': () => {
           this.workflow.stop();
+
+          // The job keeps the stream until Marlin restarts: M112 halts it, and only its start message
+          // confirms that the job's lines and moves are gone
+          this.jobStreamReservation.stop({ held: true });
 
           this.feeder.reset();
 
@@ -1650,7 +1770,13 @@ class MarlinController {
               return line.trim().length > 0;
             });
 
-          this.feeder.feed(data, context);
+          if (!this.feeder.feed(data, context)) {
+            // The Feeder is locked while a job owns the stream (e.g. lines of an event hook)
+            const reason = `Refused command "gcode" (${data.length} line(s)): the feeder is locked while a program owns the serial stream.`;
+            log.warn(reason);
+            this.emit('serialport:read', reason);
+            return;
+          }
 
           { // The following criteria must be met to trigger the feeder
             const notBusy = !(this.history.writeSource);
@@ -1812,6 +1938,10 @@ class MarlinController {
 
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
+
+          // The job pauses at M6 and gives the Feeder to this sequence. Client requests stay
+          // refused while the job owns the stream, and Resume locks the Feeder again.
+          this.feeder.unlock();
 
           this.command('gcode', lines, context);
         },
