@@ -26,6 +26,8 @@ import { mapValueToUnits } from './units';
 // `wcs` is the work coordinate system to set; the active one if omitted.
 // The server builds the G-code, so every client previews and runs the same sequence.
 //
+// { routineId } runs a saved routine (see lib/probe/routines.js).
+//
 // { operation: 'tool' } measures the tool in the spindle on the tool setter, as in a tool change.
 //
 // { operation: 'tool-setter', profileId, params: { workPosition } } measures the height of the tool setter
@@ -48,6 +50,27 @@ export const PROBE_STOP_MIN_TIME = 500;
 export const PROBE_STOP_MAX_TIME = 3000;
 
 const getUnits = (modal) => ((get(modal, 'units') === 'G20') ? IMPERIAL_UNITS : METRIC_UNITS);
+
+/**
+ * @brief Replaces the ID of a saved routine by the request it stands for.
+ * @param request - the request from the client
+ * @return the request with an operation; it also has the ID and the name of the routine. Throws an Error with
+ *   a message for the client if the routine does not exist
+ */
+const resolveRoutine = (request) => {
+  const { routineId } = { ...request };
+  if (!routineId) {
+    return { ...request };
+  }
+
+  const routine = find(config.get('probe.routines', []), { id: routineId });
+  if (!routine) {
+    throw new Error('The probe routine does not exist');
+  }
+
+  const { name, profileId, operation, params, wcs } = routine;
+  return { routineId, routineName: name, profileId, operation, params, ...(wcs && { wcs }) };
+};
 
 /**
  * @brief Plans the steps of a probe request.
@@ -92,20 +115,29 @@ const saveSetterHeight = (results) => {
 
 /**
  * @brief Builds the sequence of a probe request for the machine's active modal state.
- * @param request - { operation, profileId, params, wcs } or { operation: 'manual', lines }
+ * @param clientRequest - { operation, profileId, params, wcs }, { routineId } or { operation: 'manual', lines }
  * @param machine - controllerType: the controller type; modal: the active modal groups
- * @return { profile, wcs, lines, stepIndexes, steps, measurements } (see lib/probe); wcs is the work
- *   coordinate system to set. Manual lines have no steps and no profile.
+ * @return { request, profile, wcs, lines, stepIndexes, steps, measurements } (see lib/probe); request is the one
+ *   to run, with the content of a routine; wcs is the work coordinate system to set. Manual lines have no steps and no profile.
  *   Throws an Error with a message for the client if the request is not valid
  */
-export const createProbeSequence = (request, { controllerType, modal }) => {
-  const { operation, wcs, lines } = { ...request };
+export const createProbeSequence = (clientRequest, { controllerType, modal }) => {
+  const request = resolveRoutine(clientRequest);
+  const { operation, wcs, lines } = request;
   if (operation === PROBE_OPERATION_MANUAL) {
     const isLineList = Array.isArray(lines) && lines.length > 0 && lines.every(line => typeof line === 'string');
     if (!isLineList) {
       throw new Error('The "lines" parameter must be a list of G-code lines');
     }
-    return { profile: null, wcs: get(modal, 'wcs'), lines, stepIndexes: lines.map(() => -1), steps: [], measurements: [] };
+    return {
+      request,
+      profile: null,
+      wcs: get(modal, 'wcs'),
+      lines,
+      stepIndexes: lines.map(() => -1),
+      steps: [],
+      measurements: [],
+    };
   }
 
   const { profile, steps, measurements } = planRequest(request, controllerType);
@@ -118,7 +150,7 @@ export const createProbeSequence = (request, { controllerType, modal }) => {
 
   const targetWcs = wcs || machine.wcs;
 
-  return { profile, wcs: targetWcs, ...createProbeGcode(steps, machine, targetWcs), steps, measurements };
+  return { request, profile, wcs: targetWcs, ...createProbeGcode(steps, machine, targetWcs), steps, measurements };
 };
 
 /**
@@ -193,8 +225,6 @@ export const createProbedPositionVariables = (probedPosition, modal) => {
 export class ProbeRunner {
   status = PROBE_STATUS_IDLE;
 
-  request = null;
-
   sequence = null;
 
   finishedLines = 0;
@@ -218,12 +248,11 @@ export class ProbeRunner {
 
   /**
    * @brief Queues a sequence. The caller sends the first line with feeder.next().
-   * @param request - the request from the client
    * @param sequence - from createProbeSequence()
    * @param callback - called once at the end, with null, or with { message } if it did not finish
    * @return false if the Feeder is not available, true otherwise
    */
-  start(request, sequence, callback) {
+  start(sequence, callback) {
     const isQueued = this.feeder.feedSequence(sequence.lines, {}, {
       onProgress: (finishedLines) => {
         this.finishedLines = finishedLines;
@@ -245,7 +274,6 @@ export class ProbeRunner {
     }
 
     this.status = PROBE_STATUS_RUNNING;
-    this.request = request;
     this.sequence = sequence;
     this.finishedLines = 0;
     this.contacts = [];
@@ -358,13 +386,13 @@ export class ProbeRunner {
    *   getMeasurementResults()
    */
   getState() {
-    const { profile = null, wcs, lines = [], stepIndexes = [], steps = [], measurements = [] } = { ...this.sequence };
+    const { request = null, profile = null, wcs, lines = [], stepIndexes = [], steps = [], measurements = [] } = { ...this.sequence };
     const isSucceeded = (this.status === PROBE_STATUS_SUCCEEDED);
     const unfinishedStepIndex = stepIndexes.slice(this.finishedLines).find(index => index >= 0);
 
     return {
       status: this.status,
-      request: this.request,
+      request,
       profile,
       wcs,
       steps,

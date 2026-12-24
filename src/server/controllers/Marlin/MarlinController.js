@@ -2565,8 +2565,9 @@ class MarlinController {
         'probe:preview': () => {
           const [request, callback = noop] = args;
           try {
-            const { profile, wcs, steps, lines } = createProbeSequence(request, this.getProbeMachineState());
-            callback(null, { profile, wcs, steps, lines });
+            const sequence = createProbeSequence(request, this.getProbeMachineState());
+            const { profile, wcs, steps, lines } = sequence;
+            callback(null, { request: sequence.request, profile, wcs, steps, lines });
           } catch (err) {
             callback({ message: err.message });
           }
@@ -2604,7 +2605,7 @@ class MarlinController {
             }
             callback(err);
           };
-          if (!this.probeRunner.start(request, sequence, onEnd)) {
+          if (!this.probeRunner.start(sequence, onEnd)) {
             callback({ message: 'The feeder is not available for probing.' });
             return;
           }

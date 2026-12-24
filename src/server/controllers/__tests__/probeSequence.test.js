@@ -36,6 +36,7 @@ const PROFILE = {
   slowFeedrate: 25,
   travelFeedrate: 500,
 };
+const ROUTINE = { id: 'routine-1', name: 'Top', operation: 'z', profileId: 'probe-1', params: { workPosition: 2 } };
 const REQUEST = { operation: 'z', profileId: 'probe-1', params: {} };
 
 const PROBE_MOVE = /^G38\.2/;
@@ -131,7 +132,7 @@ const controllers = [];
  */
 const setup = ({ ControllerClass, idle, createAnswers }, getFailure = () => undefined, contactsX = []) => {
   jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => (
-    { 'probe.profiles': [PROFILE], 'events': [] }[key] ?? defaultValue
+    { 'probe.profiles': [PROFILE], 'probe.routines': [ROUTINE], 'events': [] }[key] ?? defaultValue
   ));
   const { controller } = createController(ControllerClass);
   clearInterval(controller.queryTimer);
@@ -232,6 +233,37 @@ describe.each(CONTROLLERS)('$name', (entry) => {
     );
     expect(lines.filter(line => PROBE_MOVE.test(line))).toHaveLength(2);
     expect(onEnd.mock.calls).toEqual([[null]]);
+  });
+
+  test('runs a saved routine like the request it stands for', () => {
+    const { controller, lines, answerAll, states } = setup(entry);
+    const onPreview = jest.fn();
+    const { operation, profileId, params } = ROUTINE;
+    const request = { operation, profileId, params };
+    controller.command('probe:preview', request, onPreview);
+    controller.command('probe:preview', { routineId: 'routine-1' }, onPreview);
+    const [[, expected], [, preview]] = onPreview.mock.calls;
+    expect(preview.lines).toEqual(expected.lines);
+
+    controller.command('probe:run', { routineId: 'routine-1' });
+    answerAll();
+
+    expect(lines.length).toBeGreaterThan(0);
+    // Other clients learn what runs
+    expect(states[states.length - 1]).toMatchObject({
+      status: 'succeeded',
+      request: { ...request, routineId: 'routine-1', routineName: 'Top' },
+    });
+  });
+
+  test('refuses a routine that does not exist', () => {
+    const { controller, lines } = setup(entry);
+    const onEnd = jest.fn();
+
+    controller.command('probe:run', { routineId: 'unknown' }, onEnd);
+
+    expect(onEnd.mock.calls).toEqual([[{ message: 'The probe routine does not exist' }]]);
+    expect(lines).toEqual([]);
   });
 
   // Each probe move in turn: the first and the second pass

@@ -4,6 +4,7 @@ import * as probe from '../api.probe';
 
 const PROFILE = { name: '3D probe', kind: '3d-probe', operations: ['z', 'edge'] };
 
+// The configuration by key
 let stored;
 
 const call = (handler, { body, id } = {}) => {
@@ -21,11 +22,10 @@ const call = (handler, { body, id } = {}) => {
 };
 
 beforeEach(() => {
-  stored = undefined;
-  jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => stored ?? defaultValue);
+  stored = {};
+  jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => stored[key] ?? defaultValue);
   jest.spyOn(config, 'set').mockImplementation((key, value) => {
-    expect(key).toBe('probe.profiles');
-    stored = value;
+    stored[key] = value;
   });
 });
 
@@ -63,7 +63,56 @@ test.each(['read', 'update', '__delete'])('%s answers 404 for an unknown profile
 });
 
 test('survives a configuration that is not a list', () => {
-  stored = { broken: true };
+  stored = { 'probe.profiles': { broken: true }, 'probe.routines': { broken: true } };
 
   expect(call(probe.fetch).payload).toEqual({ records: [] });
+  expect(call(probe.fetchRoutines).payload).toEqual({ records: [] });
+});
+
+describe('routines', () => {
+  let routine;
+
+  beforeEach(() => {
+    const { id } = call(probe.create, { body: PROFILE }).payload;
+    routine = { name: 'Left side', profileId: id, operation: 'edge', params: { side: 'left', workPosition: 0 } };
+  });
+
+  test('creates, reads, updates and deletes a routine', () => {
+    const { id } = call(probe.createRoutine, { body: { ...routine, wcs: 'G55' } }).payload;
+    expect(call(probe.fetchRoutines).payload.records).toEqual([{ id, ...routine, wcs: 'G55' }]);
+
+    // Without a work coordinate system, the routine uses the active one again
+    expect(call(probe.updateRoutine, { id, body: { ...routine, name: 'Left' } }).payload).toEqual({ id, ...routine, name: 'Left' });
+    expect(call(probe.readRoutine, { id }).payload).toEqual({ id, ...routine, name: 'Left' });
+
+    expect(call(probe.deleteRoutine, { id }).payload).toEqual({ id });
+    expect(call(probe.fetchRoutines).payload).toEqual({ records: [] });
+    expect(call(probe.fetch).payload.records).toHaveLength(1);
+  });
+
+  test('refuses an invalid routine and a name that is in use', () => {
+    call(probe.createRoutine, { body: routine });
+
+    expect(call(probe.createRoutine, { body: routine }).statusCode).toBe(400);
+    expect(call(probe.createRoutine, { body: { ...routine, name: 'Other', params: {} } }).statusCode).toBe(400);
+    expect(call(probe.fetchRoutines).payload.records).toHaveLength(1);
+  });
+
+  test('a routine can keep its name in an update', () => {
+    const { id } = call(probe.createRoutine, { body: routine }).payload;
+
+    expect(call(probe.updateRoutine, { id, body: { ...routine, params: { side: 'right' } } }).statusCode).toBe(200);
+  });
+
+  test('survives the deletion of its probe', () => {
+    const { id } = call(probe.createRoutine, { body: routine }).payload;
+    call(probe.__delete, { id: routine.profileId });
+
+    expect(call(probe.readRoutine, { id }).payload.name).toBe('Left side');
+    expect(call(probe.updateRoutine, { id, body: routine }).payload.msg).toContain('profile does not exist');
+  });
+
+  test.each(['readRoutine', 'updateRoutine', 'deleteRoutine'])('%s answers 404 for an unknown routine', (name) => {
+    expect(call(probe[name], { id: 'unknown', body: {} }).statusCode).toBe(404);
+  });
 });

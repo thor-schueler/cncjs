@@ -19,7 +19,7 @@ import {
 } from './operations';
 
 // The P word of G10 for each work coordinate system. G59.1 to G59.3 exist on Smoothie only.
-const WCS_NUMBERS = {
+export const WCS_NUMBERS = {
   'G54': 1,
   'G55': 2,
   'G56': 3,

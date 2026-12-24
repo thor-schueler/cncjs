@@ -308,6 +308,11 @@ const appMain = () => {
     app.get(urljoin(settings.route, 'api/probe/profiles/:id'), api.probe.read);
     app.put(urljoin(settings.route, 'api/probe/profiles/:id'), api.probe.update);
     app.delete(urljoin(settings.route, 'api/probe/profiles/:id'), api.probe.__delete);
+    app.get(urljoin(settings.route, 'api/probe/routines'), api.probe.fetchRoutines);
+    app.post(urljoin(settings.route, 'api/probe/routines'), api.probe.createRoutine);
+    app.get(urljoin(settings.route, 'api/probe/routines/:id'), api.probe.readRoutine);
+    app.put(urljoin(settings.route, 'api/probe/routines/:id'), api.probe.updateRoutine);
+    app.delete(urljoin(settings.route, 'api/probe/routines/:id'), api.probe.deleteRoutine);
 
     // MDI
     app.get(urljoin(settings.route, 'api/mdi'), api.mdi.fetch);
