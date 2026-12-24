@@ -128,7 +128,7 @@ test('a resumable transport drop preserves the machine until attach fails', () =
   expect(close).not.toHaveBeenCalled();
   socket.emit.mock.calls[0][2](new Error('missing port'));
   expect(machineState(controller)).toEqual(emptyMachine);
-  expect(close.mock.calls).toEqual([[{ port: runningMachine.port }]]);
+  expect(close.mock.calls).toEqual([[{ port: runningMachine.port, lost: true }]]);
 });
 
 test('a stale attach acknowledgement cannot interrupt a newer attach to the same port', () => {
