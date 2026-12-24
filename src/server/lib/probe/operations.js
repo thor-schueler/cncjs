@@ -9,14 +9,19 @@ import {
 // An operation is planned as a list of steps, independent of the controller. gcode.js turns the steps
 // into G-code, and clients show them to the user. All lengths are in mm and all feedrates in mm/min.
 //
-// - { type: 'probe', axis, distance, feedrate, isSlowPass, contact }: moves until the probe touches; the
-//   sign of the distance is the direction. The slow pass saves the contact under the name `contact`.
+// - { type: 'probe', axis, distance, feedrate, isSlowPass, contact, command }: moves until the probe
+//   touches; the sign of the distance is the direction. The measuring pass saves the contact under the name
+//   `contact`. `command` is the probe command, G38.2 if omitted.
 // - { type: 'moveBy', axis, distance, feedrate }: a relative move
 // - { type: 'moveTo', axis, contact, offset, feedrate }: moves to a position measured from a contact
 // - { type: 'moveToMiddle', axis, contacts, feedrate }: moves to the middle between two contacts
 // - { type: 'pause', duration }: waits, in seconds
 // - { type: 'setWorkPosition', positions: [{ axis, value, surfaceValue }] }: `value` is the new work
 //   position of the point the probe is at, and `surfaceValue` that of the measured surface
+// - { type: 'moveToMachinePosition', position: { x, y } or { z } }: a rapid move to a machine position
+// - { type: 'cancelToolOffset' }: cancels the tool length offset
+// - { type: 'setToolOffset', contact, value }: sets the tool length offset so that the contact is at the
+//   work Z `value`
 //
 // The axis stops a little past the contact, because it has to decelerate. So after a contact, a relative
 // move on the same axis is only used to back off before the next probe move on that axis. Every other
@@ -28,13 +33,17 @@ export const STEP_MOVE_TO = 'moveTo';
 export const STEP_MOVE_TO_MIDDLE = 'moveToMiddle';
 export const STEP_PAUSE = 'pause';
 export const STEP_SET_WORK_POSITION = 'setWorkPosition';
+export const STEP_MOVE_TO_MACHINE_POSITION = 'moveToMachinePosition';
+export const STEP_CANCEL_TOOL_OFFSET = 'cancelToolOffset';
+export const STEP_SET_TOOL_OFFSET = 'setToolOffset';
 
 export const MEASUREMENT_POSITION = 'position';
 export const MEASUREMENT_DIAMETER = 'diameter';
+export const MEASUREMENT_SETTER_HEIGHT = 'setterHeight';
 
 // How much further than the release distance the slow pass looks for the surface, in mm. It gives up
 // soon, so that a missed surface does not become a crash.
-const SLOW_PASS_MARGIN = 1;
+export const SLOW_PASS_MARGIN = 1;
 
 // `direction` is the direction the probe moves in to reach that side from outside the workpiece
 const SIDES = {
@@ -65,7 +74,7 @@ const BORE_AXES = {
  * @param defaultValue - the value to use when the parameter is missing; without it, it is required
  * @return the number; throws an Error with a message for the client if it is not valid
  */
-const getNumber = (params, key, { min = -Infinity, defaultValue } = {}) => {
+export const getNumber = (params, key, { min = -Infinity, defaultValue } = {}) => {
   const value = params[key] ?? defaultValue;
   if (typeof value !== 'number' || !Number.isFinite(value) || value < min) {
     const range = (min > -Infinity) ? ` of ${min} or more` : '';
@@ -100,7 +109,7 @@ const moveBy = (profile, axis, distance) => ({
   type: STEP_MOVE_BY, axis, distance, feedrate: profile.travelFeedrate,
 });
 
-const moveTo = (profile, axis, contact, offset) => ({
+export const moveTo = (profile, axis, contact, offset) => ({
   type: STEP_MOVE_TO, axis, contact, offset, feedrate: profile.travelFeedrate,
 });
 
@@ -123,7 +132,7 @@ const pause = (profile) => (
  * @param contact - the name to save the contact under
  * @return the steps
  */
-const measureSurface = (profile, axis, direction, searchDistance, contact) => [
+export const measureSurface = (profile, axis, direction, searchDistance, contact) => [
   { type: STEP_PROBE, axis, distance: direction * searchDistance, feedrate: profile.fastFeedrate, isSlowPass: false },
   moveBy(profile, axis, -direction * profile.releaseDistance),
   ...pause(profile),
@@ -347,16 +356,19 @@ export const planProbeOperation = (operation, profile, params = {}) => {
  * @param measurements - the measurements from planProbeOperation()
  * @param contacts - the position on its axis of each contact, by name: { x1: 12.5, ... }
  * @return a list of { type, axis, value, expectedValue }, in mm; measurements without a contact are left
- *   out. A position is in the work coordinates that were active while probing.
+ *   out. A position is in the work coordinates that were active while probing. The setter height is the
+ *   work Z of the tool setter once the measured surface is at the work Z the client wants.
  */
 export const getMeasurementResults = (measurements, contacts) => (
   measurements
     .filter(measurement => measurement.contacts.every(name => Number.isFinite(contacts[name])))
     .map(({ type, axis, contacts: names, offset, expectedValue }) => {
       const [first, second = first] = names.map(name => contacts[name]);
-      const value = (type === MEASUREMENT_DIAMETER)
-        ? Math.abs(second - first) + offset
-        : ((first + second) / 2) + offset;
+      const value = {
+        [MEASUREMENT_DIAMETER]: Math.abs(second - first) + offset,
+        [MEASUREMENT_POSITION]: ((first + second) / 2) + offset,
+        [MEASUREMENT_SETTER_HEIGHT]: (second - first) + offset,
+      }[type];
       return { type, axis, value, expectedValue };
     })
 );

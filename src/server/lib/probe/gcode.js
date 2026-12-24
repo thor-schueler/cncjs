@@ -7,11 +7,14 @@ import { SMOOTHIE } from '../../controllers/Smoothie/constants';
 import { TINYG } from '../../controllers/TinyG/constants';
 import { mm2in } from '../../controllers/utils/units';
 import {
+  STEP_CANCEL_TOOL_OFFSET,
   STEP_MOVE_BY,
   STEP_MOVE_TO,
+  STEP_MOVE_TO_MACHINE_POSITION,
   STEP_MOVE_TO_MIDDLE,
   STEP_PAUSE,
   STEP_PROBE,
+  STEP_SET_TOOL_OFFSET,
   STEP_SET_WORK_POSITION,
 } from './operations';
 
@@ -39,13 +42,14 @@ const WCS_NUMBERS = {
  * @param machine - controllerType: the controller type, e.g. 'Grbl';
  *   units: the active units (IMPERIAL_UNITS or METRIC_UNITS);
  *   distanceMode: the active distance mode, 'G90' or 'G91';
- *   wcs: the active work coordinate system, e.g. 'G54'
+ *   wcs: the active work coordinate system, e.g. 'G54';
+ *   hasLineInFlight: true if the Feeder can send a line before the one before it is answered
  * @param targetWcs - the work coordinate system to set; the active one if omitted. Only Grbl can set
  *   another one than the active one.
  * @return { lines, stepIndexes }: stepIndexes[i] is the index of the step that lines[i] belongs to, or -1.
  *   Throws an Error with a message for the client if the work coordinate system cannot be set
  */
-export const createProbeGcode = (steps, { controllerType, units, distanceMode, wcs }, targetWcs = wcs) => {
+export const createProbeGcode = (steps, { controllerType, units, distanceMode, wcs, hasLineInFlight = false }, targetWcs = wcs) => {
   if (controllerType !== MARLIN && !WCS_NUMBERS[targetWcs]) {
     throw new Error(`Unknown work coordinate system: ${targetWcs}`);
   }
@@ -79,12 +83,16 @@ export const createProbeGcode = (steps, { controllerType, units, distanceMode, w
   };
 
   const addStepLines = {
-    [STEP_PROBE]: ({ axis, distance, feedrate, contact }, index) => {
-      addMove('G91', `G38.2 ${axis}${format(distance)} F${format(feedrate)}`, index);
+    [STEP_PROBE]: ({ axis, distance, feedrate, contact, command = 'G38.2' }, index) => {
+      addMove('G91', `${command} ${axis}${format(distance)} F${format(feedrate)}`, index);
       if (controllerType === TINYG) {
         // TinyG answers a probe move before it has finished. It reads the next line only afterwards, so
         // the answer to a dwell shows that the probe move is over and its result is known.
         addLine('G4 P0.1', index);
+      }
+      if (contact && hasLineInFlight) {
+        // The next line is evaluated once this wait is the only line in flight, so after the contact
+        addLine('%wait', index);
       }
       if (contact) {
         // The controllers set probedx, probedy and probedz to the last probe result
@@ -108,10 +116,31 @@ export const createProbeGcode = (steps, { controllerType, units, distanceMode, w
       const words = positions.map(({ axis, value }) => `${axis}${format(value)}`).join(' ');
       addLine((controllerType === MARLIN) ? `G92 ${words}` : `G10 L20 P${WCS_NUMBERS[targetWcs]} ${words}`, index);
     },
+    [STEP_MOVE_TO_MACHINE_POSITION]: ({ position }, index) => {
+      const words = Object.keys(position).map(axis => `${axis.toUpperCase()}${format(position[axis])}`).join(' ');
+      // TinyG and Marlin run a G53 move relative in G91
+      addMove('G90', `G53 G0 ${words}`, index);
+    },
+    [STEP_CANCEL_TOOL_OFFSET]: (_step, index) => {
+      addLine('G49', index);
+      // Until the work position is reported without the offset
+      addLine('%wait 1', index);
+      addLine('%wait', index);
+    },
+    [STEP_SET_TOOL_OFFSET]: ({ contact, value }, index) => {
+      const offset = `[(_${contact} ${(value < 0) ? '+' : '-'} ${format(Math.abs(value))}).toFixed(${decimals})]`;
+      addLine((controllerType === TINYG) ? `{tofz:${offset}}` : `G43.1 Z${offset}`, index);
+    },
   };
 
   if (needsMetricUnits) {
     addLine('G21');
+  }
+  if (controllerType === MARLIN && steps.some(({ type }) => type === STEP_MOVE_TO_MACHINE_POSITION)) {
+    // Marlin starts without a workspace, and then G53 does not remove the offset that G92 has set. Select the
+    // workspace and keep the work position, so that G53 moves to machine positions.
+    ['M114', '%wait', '%_posx=posx', '%_posy=posy', '%_posz=posz', wcs || 'G54', 'G92 X[_posx] Y[_posy] Z[_posz]']
+      .forEach(line => addLine(line));
   }
   steps.forEach((step, index) => {
     addStepLines[step.type](step, index);
