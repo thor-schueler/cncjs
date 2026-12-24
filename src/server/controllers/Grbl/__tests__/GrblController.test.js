@@ -79,6 +79,7 @@ const TOOL_CHANGE_METRIC_PREFIX = [
 ];
 
 const TOOL_CHANGE_METRIC_SUFFIX = [
+  'G90\n',
   'G53 G0 Z0.000\n',
   'G53 G0 X0.000 Y0.000\n',
   'G4 P0.5\n',
@@ -104,13 +105,17 @@ const TOOL_CHANGE_IMPERIAL_PREFIX = [
 ];
 
 const TOOL_CHANGE_IMPERIAL_SUFFIX = [
+  'G90\n',
   'G53 G0 Z0.0000\n',
   'G53 G0 X0.0000 Y0.0000\n',
   'G4 P0.5\n',
   'M0\n',
   'G90\n',
+  // Grbl reports the position in mm
+  'G21\n',
   'G0 X0 Y0\n',
   'G0 Z0\n',
+  'G20\n',
   'M5\n',
   'G4 P5\n',
 ];
@@ -406,8 +411,11 @@ describe('GrblController', () => {
       const { controller, writes } = setup();
 
       controller.command('gcode', ['G0 X0']);
+      // Start waits until the manual line is answered
+      controller.runner.parse('ok');
       controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
       controller.command('gcode:start');
+      expect(controller.workflow.state).toBe(WORKFLOW_STATE_RUNNING);
       const writesAfterStart = writes.length;
       controller.command('feeder:start');
 
@@ -490,18 +498,31 @@ describe('GrblController', () => {
       expect(json).toEqual(expect.objectContaining({ name: 'test.gcode', total }));
     });
 
-    test('gcode:unload stops the workflow and clears the sender', () => {
+    test('gcode:unload clears the sender', () => {
       const { controller, writes, socketEvents } = setup();
 
       controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
-      controller.command('gcode:start');
       controller.command('gcode:unload');
 
-      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y0\n', 'M30\n', 'G4 P0.5\n']);
+      expect(writes).toEqual([]);
       expect(controller.workflow.state).toBe(WORKFLOW_STATE_IDLE);
       expect(controller.sender.state.name).toBe('');
       expect(controller.sender.state.gcode).toBe('');
       expect(socketEvents.some(({ event }) => event === 'gcode:unload')).toBe(true);
+    });
+
+    test('gcode:unload is refused during a job and leaves the program and workflow as they are', () => {
+      const { controller, writes, socketEvents } = setup();
+
+      controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
+      controller.command('gcode:start');
+      const workflowState = controller.workflow.state;
+      controller.command('gcode:unload');
+
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y0\n', 'M30\n', 'G4 P0.5\n']);
+      expect(controller.workflow.state).toBe(workflowState);
+      expect(controller.sender.state.name).toBe('test.gcode');
+      expect(socketEvents.some(({ event }) => event === 'gcode:unload')).toBe(false);
     });
 
     test('gcode:start streams the program up to the buffer limit and reports running state', () => {
@@ -536,7 +557,7 @@ describe('GrblController', () => {
       expect(controller.sender.state.hold).toBe(true);
     });
 
-    test('gcode:resume writes cycle start and streams the next line', () => {
+    test('gcode:resume writes cycle start; the next line waits until a reply frees receive buffer space', () => {
       const { controller, writes } = setup();
 
       controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
@@ -544,14 +565,40 @@ describe('GrblController', () => {
       controller.command('gcode:pause');
       controller.command('gcode:resume');
 
+      // Resume is no reply: the receive buffer is as full as before and no program line is written
       expect(writes.map(write => write.data)).toEqual([
         ...Array.from({ length: 17 }, () => 'G0 X10\n'),
         '!',
         '~',
-        'G0 X10\n',
       ]);
       expect(controller.workflow.state).toBe(WORKFLOW_STATE_RUNNING);
       expect(controller.sender.state.hold).toBe(false);
+      expect(controller.sender.state.received).toBe(0);
+      expect(controller.sender.sp.queue).toHaveLength(17);
+
+      // The oldest line's ok frees its bytes once, and the next line fits
+      controller.runner.parse('ok');
+      expect(controller.sender.state.received).toBe(1);
+      expect(writes.map(write => write.data).slice(19)).toEqual(['G0 X10\n']);
+      expect(controller.sender.sp.queue).toHaveLength(17);
+    });
+
+    test('an error after Resume frees the oldest line\'s bytes once and keeps the program-error policy', () => {
+      const { controller, writes } = setup();
+
+      controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+      controller.command('gcode:start');
+      controller.command('gcode:pause');
+      controller.command('gcode:resume');
+      const { dataLength } = controller.sender.sp;
+
+      controller.runner.parse('error:20');
+
+      expect(controller.sender.state.received).toBe(1);
+      expect(controller.sender.sp.dataLength).toBe(dataLength - 'G0 X10\n'.length);
+      // The error pauses the program, so nothing more is written
+      expect(controller.workflow.state).toBe(WORKFLOW_STATE_PAUSED);
+      expect(writes.map(write => write.data).slice(19)).toEqual([]);
     });
 
     test('gcode:stop stops the workflow without writing', () => {
@@ -657,19 +704,32 @@ describe('GrblController', () => {
       ['IGNORE_M6_COMMANDS', TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS, []],
       ['SEND_M6_COMMANDS', TOOL_CHANGE_POLICY_SEND_M6_COMMANDS, []],
       ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, [
-        'G91 G38.2 F10 Z-1\n',
-        'G10 L20 P1 Z0\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 P0.5\n',
+        'G90\n',
+        'G1 Z-2.000 F300\n',
+        'G10 L20 P1 Z1\n',
+        'G90\n',
+        'G4 P0.5\n',
       ]],
       ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, [
-        'G91 G38.2 F10 Z-1\n',
+        'G49\n',
         'G4 P1\n',
-        'G43.1 Z0\n',
+        'G4 P0.5\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 P0.5\n',
+        'G43.1 Z-3.000\n',
+        'G90\n',
+        'G4 P0.5\n',
       ]],
     ])('%s drives the full tool change and probing sequence', (name, policy, probingLines) => {
       const { controller, writes } = setup({
         ...TOOL_CHANGE_CONFIG,
         'tool.toolChangePolicy': policy,
       });
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
 
       controller.command('tool:change');
       flushFeeder(controller);
@@ -705,15 +765,53 @@ describe('GrblController', () => {
         'tool.toolChangePolicy': TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS,
       });
       setUnitsG20(controller);
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
 
       controller.command('tool:change');
       flushFeeder(controller);
 
       expect(writes.map(write => write.data)).toEqual([
         ...TOOL_CHANGE_IMPERIAL_PREFIX,
-        'G91 G38.2 F0.3937 Z-0.0394\n',
-        'G10 L20 P1 Z0\n',
+        'G91\n',
+        'G38.2 Z-0.0394 F0.3937\n',
+        'G4 P0.5\n',
+        'G90\n',
+        'G1 Z-0.0787 F11.811\n',
+        'G10 L20 P1 Z0.0394\n',
+        'G90\n',
+        'G4 P0.5\n',
         ...TOOL_CHANGE_IMPERIAL_SUFFIX,
+      ]);
+    });
+
+    test('sets the tool length offset in inches from the contact in mm', () => {
+      const { controller, writes } = setup({
+        ...TOOL_CHANGE_CONFIG,
+        'tool.toolChangePolicy': TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO,
+        'tool.touchPlateHeight': 25.4,
+      });
+      setUnitsG20(controller);
+      controller.probedPosition = { x: 0, y: 0, z: -50.8 };
+
+      controller.command('tool:change');
+      flushFeeder(controller);
+
+      expect(writes.map(write => write.data)).toContain('G43.1 Z-3.0000\n');
+    });
+
+    test('returns to the program position in the units in which Grbl reports it ($13=1)', () => {
+      const { controller, writes } = setup({
+        ...TOOL_CHANGE_CONFIG,
+        'tool.toolChangePolicy': TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS,
+      });
+      controller.runner.settings = { ...controller.runner.settings, settings: { '$13': '1' } };
+
+      controller.command('tool:change');
+      flushFeeder(controller);
+
+      // The program is in mm
+      expect(writes.map(write => write.data).slice(-7)).toEqual([
+        'G90\n', 'G20\n', 'G0 X0 Y0\n', 'G0 Z0\n', 'G21\n', 'M5\n', 'G4 P5\n',
       ]);
     });
   });

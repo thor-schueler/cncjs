@@ -1,6 +1,12 @@
 module.exports = [
   { type: 'header', text: 'Wait until the planner queue is empty' },
   '%wait\n',
+  { type: 'header', text: 'Run a probe routine, by the name it was saved with in the Probe widget' },
+  '%probe My routine\n',
+  { type: 'header', text: 'Last probe result (work position)' },
+  '[probedx]',
+  '[probedy]',
+  '[probedz]',
   { type: 'header', text: 'User-defined global variables' },
   '%global.tool = Number(tool) || 0\n',
   { type: 'header', text: 'Display a global variable using an inline comment' },

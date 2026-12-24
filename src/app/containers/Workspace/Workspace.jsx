@@ -31,6 +31,7 @@ import {
 } from './constants';
 
 const WAIT = '%wait';
+const MACRO_PROBE = '%probe'; // see the server's controllers/utils/macro-probe.js
 
 const startWaiting = () => {
   // Adds the 'wait' class to <html>
@@ -168,7 +169,8 @@ class Workspace extends PureComponent {
           return;
         }
 
-        const { err, data, msg } = { ...holdReason };
+        // promptId: a prompt of the built-in tool-change sequence; Continue and Stop return it
+        const { err, data, msg, promptId } = { ...holdReason };
 
         if (err) {
           this.action.openModal(MODAL_FEEDER_PAUSED, {
@@ -186,6 +188,23 @@ class Workspace extends PureComponent {
           return;
         }
 
+        if (data === MACRO_PROBE) {
+          // isTest: a macro waits until the user has tested the probe; without it, only for the machine to stop
+          const { isTest, hasProbeInput } = holdReason;
+          if (isTest) {
+            this.action.openModal(MODAL_FEEDER_PAUSED, {
+              title: i18n._('Test the Probe'),
+              message: hasProbeInput
+                ? i18n._('Touch the probe by hand. The macro continues once the probe is free again.')
+                : i18n._('Touch the probe by hand and check that it triggers.'),
+              canContinue: !hasProbeInput,
+            });
+          } else if (_.includes([MODAL_FEEDER_PAUSED, MODAL_FEEDER_WAIT], modal.name)) {
+            this.action.closeModal();
+          }
+          return;
+        }
+
         const title = {
           'M0': i18n._('M0 Program Pause'),
           'M1': i18n._('M1 Program Pause'),
@@ -199,6 +218,7 @@ class Workspace extends PureComponent {
         this.action.openModal(MODAL_FEEDER_PAUSED, {
           title: title,
           message: msg,
+          promptId: promptId,
         });
       }
     };
@@ -483,6 +503,8 @@ class Workspace extends PureComponent {
             <FeederPaused
               title={modal.params.title}
               message={modal.params.message}
+              promptId={modal.params.promptId}
+              canContinue={modal.params.canContinue}
               onClose={this.action.closeModal}
             />
           )}

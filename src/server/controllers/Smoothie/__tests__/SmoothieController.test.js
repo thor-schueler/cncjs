@@ -310,7 +310,7 @@ describe('SmoothieController', () => {
       expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n', 'resume\n']);
     });
 
-    test('gcode:resume writes the next line once the buffer has space again', () => {
+    test('gcode:resume writes the next line only once a reply frees buffer space', () => {
       const { controller, writes } = create();
       const program = Array.from({ length: 30 }, () => 'G0 X1').join('\n');
 
@@ -321,6 +321,10 @@ describe('SmoothieController', () => {
       expect(written(writes)[19]).toBe('suspend\n');
       controller.command('gcode:resume');
       expect(written(writes)[20]).toBe('resume\n');
+      // Resume is no reply: the buffer is as full as before
+      expect(written(writes)).toHaveLength(21);
+
+      controller.runner.emit('ok', { raw: 'ok' });
       expect(written(writes)[21]).toBe('G0 X1\n');
       expect(written(writes)).toHaveLength(22);
     });
@@ -336,7 +340,7 @@ describe('SmoothieController', () => {
       expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n']);
     });
 
-    test('gcode:stop writes resume when the active state is Hold', () => {
+    test('gcode:stop writes nothing when the active state is Hold: resume would run the held moves', () => {
       const { controller, writes } = create();
 
       controller.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
@@ -345,7 +349,8 @@ describe('SmoothieController', () => {
       controller.state = { status: { activeState: SMOOTHIE_ACTIVE_STATE_HOLD } };
       controller.command('gcode:stop');
 
-      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n', 'resume\n']);
+      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n']);
+      expect(controller.jobStreamReservation.getPhase()).toBe('awaiting-discard');
     });
 
     test('gcode:unload clears the sender without writing', () => {
@@ -367,7 +372,7 @@ describe('SmoothieController', () => {
       }],
       ['stop', 'gcode:stop', (ctl) => {
         ctl.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
-        ctl.state = { status: { activeState: SMOOTHIE_ACTIVE_STATE_HOLD } };
+        ctl.command('gcode:start');
       }],
       ['pause', 'gcode:pause', (ctl) => {
         ctl.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
@@ -426,7 +431,7 @@ describe('SmoothieController', () => {
       expect(written(writes)).toEqual(['G0 X5\n', 'resume\n', 'G0 X6\n']);
     });
 
-    test('feeder:start does nothing while a program is running', () => {
+    test('feeder:start does nothing while a program is running, and the feeder takes no lines then', () => {
       const { controller, writes } = create();
 
       controller.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
@@ -434,7 +439,7 @@ describe('SmoothieController', () => {
       controller.command('feeder:feed', 'G0 X5');
       controller.command('feeder:start');
 
-      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'G0 X5\n']);
+      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n']);
     });
 
     test('feeder:stop drops queued lines', () => {
@@ -541,6 +546,7 @@ describe('SmoothieController', () => {
         ...overrides,
       });
       seedModal(controller, { units: modalUnits });
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
       controller.command('tool:change');
       pumpFeeder(controller);
       return written(writes);
@@ -558,6 +564,7 @@ describe('SmoothieController', () => {
       'G53 G0 Z0.000\n',
       'G4 S0.5\n',
       ...policyLines,
+      'G90\n',
       'G53 G0 Z0.000\n',
       'G53 G0 X0.000 Y0.000\n',
       'G4 S0.5\n',
@@ -573,13 +580,25 @@ describe('SmoothieController', () => {
       ['IGNORE_M6_COMMANDS', TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS, []],
       ['SEND_M6_COMMANDS', TOOL_CHANGE_POLICY_SEND_M6_COMMANDS, []],
       ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, [
-        'G91 G38.2 F10 Z-1\n',
-        'G10 L20 P1 Z0\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 S0.5\n',
+        'G90\n',
+        'G1 Z-2.000 F300\n',
+        'G10 L20 P1 Z1\n',
+        'G90\n',
+        'G4 S0.5\n',
       ]],
       ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, [
-        'G91 G38.2 F10 Z-1\n',
+        'G49\n',
         'G4 S1\n',
-        'G43.1 Z0\n',
+        'G4 S0.5\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 S0.5\n',
+        'G43.1 Z-3.000\n',
+        'G90\n',
+        'G4 S0.5\n',
       ]],
       ['MANUAL_TOOL_CHANGE_CUSTOM_PROBING', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING, [
         'G4 P0.5\n',
@@ -616,8 +635,15 @@ describe('SmoothieController', () => {
         'G53 G0 X0.0000 Y0.0000\n',
         'G53 G0 Z0.0000\n',
         'G4 S0.5\n',
-        'G91 G38.2 F10 Z-1\n',
-        'G10 L20 P1 Z0.5\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 S0.5\n',
+        'G90\n',
+        'G1 Z-0.0787 F11.811\n',
+        'G10 L20 P1 Z0.5394\n',
+        'G90\n',
+        'G4 S0.5\n',
+        'G90\n',
         'G53 G0 Z1.0000\n',
         'G53 G0 X1.0000 Y1.0000\n',
         'G4 S0.5\n',

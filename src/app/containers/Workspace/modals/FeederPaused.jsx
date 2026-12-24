@@ -7,9 +7,13 @@ import Modal from 'app/components/Modal';
 import controller from 'app/lib/controller';
 import i18n from 'app/lib/i18n';
 
+// promptId identifies a prompt of the built-in tool-change sequence. The server accepts Continue
+// and Stop for such a prompt only with its ID, once, so a stale dialog cannot answer a newer prompt.
 const FeederPaused = ({
   title,
   message,
+  promptId,
+  canContinue = true,
   onClose,
 }) => (
   <Modal
@@ -22,7 +26,8 @@ const FeederPaused = ({
         <h5>{title}</h5>
         {message &&
           <p>{message}</p>}
-        <p>{i18n._('Click the Continue button to resume execution.')}</p>
+        {canContinue &&
+          <p>{i18n._('Click the Continue button to resume execution.')}</p>}
       </ModalTemplate>
     </Modal.Body>
     <Modal.Footer>
@@ -31,23 +36,25 @@ const FeederPaused = ({
         btnStyle="danger"
         onClick={chainedFunction(
           () => {
-            controller.command('feeder:stop');
+            controller.command('feeder:stop', { promptId });
           },
           onClose
         )}
       >
         {i18n._('Stop')}
       </Button>
-      <Button
-        onClick={chainedFunction(
-          () => {
-            controller.command('feeder:start');
-          },
-          onClose
-        )}
-      >
-        {i18n._('Continue')}
-      </Button>
+      {canContinue && (
+        <Button
+          onClick={chainedFunction(
+            () => {
+              controller.command('feeder:start', { promptId });
+            },
+            onClose
+          )}
+        >
+          {i18n._('Continue')}
+        </Button>
+      )}
     </Modal.Footer>
   </Modal>
 );
@@ -55,6 +62,9 @@ const FeederPaused = ({
 FeederPaused.propTypes = {
   title: PropTypes.string,
   message: PropTypes.string,
+  promptId: PropTypes.string,
+  // False if something else than the button continues
+  canContinue: PropTypes.bool,
   onClose: PropTypes.func
 };
 

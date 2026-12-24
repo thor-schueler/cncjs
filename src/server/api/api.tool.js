@@ -26,6 +26,8 @@ export const set = (req, res) => {
     'toolProbeCommand',
     'toolProbeDistance',
     'toolProbeFeedrate',
+    'toolProbeReleaseDistance',
+    'toolProbeSlowFeedrate',
     'touchPlateHeight',
   ]);
   const invalidKeys = keys.filter((key) => !allowedKeySet.has(key));
@@ -49,6 +51,11 @@ export const set = (req, res) => {
       config.set(`${CONFIG_KEY}.${key}`, newValue);
     }
   });
+
+  if (keys.includes('touchPlateHeight')) {
+    // A height the user has entered is not a measured one (see utils/probe-sequence.js)
+    config.unset(`${CONFIG_KEY}.touchPlateHeightMeasuredAt`);
+  }
 
   res.send({ err: false });
 };
