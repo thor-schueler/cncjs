@@ -18,16 +18,18 @@ export const PROBE_OPERATION_Z = 'z';
 export const PROBE_OPERATION_EDGE = 'edge';
 export const PROBE_OPERATION_CORNER = 'corner';
 export const PROBE_OPERATION_BORE = 'bore';
+export const PROBE_OPERATION_BOSS = 'boss';
 
 export const PROBE_OPERATIONS = [
   PROBE_OPERATION_Z,
   PROBE_OPERATION_EDGE,
   PROBE_OPERATION_CORNER,
   PROBE_OPERATION_BORE,
+  PROBE_OPERATION_BOSS,
 ];
 
 // The operations each kind can be used for. A touch plate touches the tool, so it does not fit into a
-// bore, and it cannot stand at both sides of a corner.
+// bore, and it cannot stand at several sides of a corner or a boss.
 const KIND_OPERATIONS = {
   [PROBE_KIND_TOUCH_PLATE]: [PROBE_OPERATION_Z, PROBE_OPERATION_EDGE],
   [PROBE_KIND_3D_PROBE]: PROBE_OPERATIONS,

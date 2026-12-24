@@ -20,6 +20,9 @@ const PARAM_KEYS = [
   'pocketSize',
   'axes',
   'diameter',
+  'sizeY',
+  'clearance',
+  'depth',
 ];
 
 const normalizeName = (name) => name.trim().toLowerCase();

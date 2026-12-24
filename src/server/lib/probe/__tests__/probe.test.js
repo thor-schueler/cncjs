@@ -14,7 +14,7 @@ const OVERSHOOT = 0.03;
 const createProfile = (data) => validateProbeProfile({
   name: 'Probe',
   kind: '3d-probe',
-  operations: ['z', 'edge', 'corner', 'bore'],
+  operations: ['z', 'edge', 'corner', 'bore', 'boss'],
   ...data,
 }).profile;
 
@@ -125,6 +125,8 @@ const isInBlock = ({ x, y, z }) => (x >= 100) && (x <= 160) && (y >= 200) && (y 
 const isInPlate = ({ x, y, z }) => (z <= -30) && !((x > 100) && (x < 160) && (y > 200) && (y < 240));
 // A bore of 30 mm in a large plate, its center at X130 Y220
 const isAroundBore = ({ x, y, z }) => (z <= -30) && (Math.hypot(x - 130, y - 220) >= 15);
+// A boss of 30 mm with the same center, 20 mm high, on a plate
+const isBoss = ({ x, y, z }) => (z <= -50) || ((z <= -30) && (Math.hypot(x - 130, y - 220) <= 15));
 
 describe('G-code', () => {
   test('Z: a fast and a slow pass, a move measured from the contact, then the work position', () => {
@@ -200,6 +202,7 @@ describe('G-code', () => {
     ['corner', { corner: 'front-left', sideDistance: 10 }],
     ['corner', { corner: 'front-left', isInside: true, pocketSize: 40 }],
     ['bore', { axes: 'xy', diameter: 20 }],
+    ['boss', { axes: 'xy', diameter: 20, clearance: 5, depth: 5 }],
   ])('has one G word per line, because Marlin runs only the first one (%s %j)', (operation, params) => {
     createLines(operation, params).forEach(line => {
       expect((line.match(/G\d/g) || []).length).toBeLessThanOrEqual(1);
@@ -291,6 +294,49 @@ describe('measures a workpiece exactly, although the axis moves on after a conta
     expect(results[2]).toMatchObject({ value: expect.closeTo(30, 1), expectedValue: 28 });
     expect(hits).toBe(0);
   });
+
+  test.each([
+    ['too small', 28],
+    ['too large', 33],
+  ])('center and diameter of a boss, from a start off the center, with a diameter that is %s', (_name, diameter) => {
+    const start = { x: 128, y: 221, z: -25 };
+    const { workZero, position, hits, results } = run('boss', { axes: 'xy', diameter, clearance: 5, depth: 10 }, {
+      start, radius: 2, isSolid: isBoss
+    });
+
+    expect(workZero.x).toBeCloseTo(130, 1);
+    expect(workZero.y).toBeCloseTo(220, 1);
+    expect(position).toEqual({ x: workZero.x, y: workZero.y, z: start.z });
+    expect(results.map(({ type, axis }) => `${type} ${axis}`)).toEqual(['position X', 'position Y', 'diameter Y']);
+    expect(results[2]).toMatchObject({ value: expect.closeTo(30, 1), expectedValue: diameter });
+    expect(hits).toBe(0);
+  });
+
+  test.each([
+    ['boss', { clearance: 4, depth: 10 }, -25, isInBlock],
+    ['bore', {}, -35, isInPlate],
+  ])('center and widths of a rectangle (%s)', (operation, params, z, isSolid) => {
+    const { workZero, hits, results } = run(operation, { axes: 'xy', diameter: 58, sizeY: 41, ...params }, {
+      start: { x: 128, y: 221, z }, radius: 2, isSolid
+    });
+
+    expect(workZero).toEqual({ x: expect.closeTo(130, 1), y: expect.closeTo(220, 1) });
+    expect(results.slice(2)).toEqual([
+      { type: 'diameter', axis: 'X', value: expect.closeTo(60, 1), expectedValue: 58 },
+      { type: 'diameter', axis: 'Y', value: expect.closeTo(40, 1), expectedValue: 41 }
+    ]);
+    expect(hits).toBe(0);
+  });
+
+  test('middle and width of a web', () => {
+    const { workZero, hits, results } = run('boss', { axes: 'y', diameter: 40, clearance: 3, depth: 10, workPositionY: 5 }, {
+      start: { x: 130, y: 219, z: -25 }, radius: 2, isSolid: isInBlock
+    });
+
+    expect(workZero).toEqual({ y: expect.closeTo(215, 1) });
+    expect(results).toMatchObject([{ axis: 'Y', value: expect.closeTo(220, 1) }, { value: expect.closeTo(40, 1) }]);
+    expect(hits).toBe(0);
+  });
 });
 
 test('leaves out the results of contacts that are missing', () => {
@@ -308,6 +354,8 @@ test.each([
   ['corner', { corner: 'front-left', isInside: true, pocketSize: 0 }, 'pocketSize'],
   ['bore', { axes: 'z', diameter: 10 }, 'axes'],
   ['bore', { axes: 'x' }, 'diameter'],
+  ['boss', { axes: 'x', diameter: 10, depth: 5 }, 'clearance'],
+  ['boss', { axes: 'x', diameter: 10, clearance: 5, depth: 0 }, 'depth'],
 ])('refuses invalid requests (%s %j)', (operation, params, message) => {
   expect(() => planProbeOperation(operation, createProfile(), params)).toThrow(message);
 });

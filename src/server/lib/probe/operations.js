@@ -1,6 +1,7 @@
 import {
   PROBE_KIND_TOUCH_PLATE,
   PROBE_OPERATION_BORE,
+  PROBE_OPERATION_BOSS,
   PROBE_OPERATION_CORNER,
   PROBE_OPERATION_EDGE,
   PROBE_OPERATION_Z,
@@ -60,7 +61,8 @@ const CORNERS = {
   'back-right': [SIDES.right, SIDES.back],
 };
 
-const BORE_AXES = {
+// The axes in which the center of a bore or boss is measured
+const CENTER_AXES = {
   x: ['X'],
   y: ['Y'],
   xy: ['X', 'Y'],
@@ -274,23 +276,53 @@ const planCorner = (profile, params) => {
 };
 
 /**
+ * @brief Gets the approximate size of a bore or boss in each axis.
+ * @param params - diameter: the size in both axes; sizeY: the size in Y if it is not round
+ * @return { X, Y }
+ */
+const getSizes = (params) => {
+  const diameter = getNumber(params, 'diameter', { min: 0.1 });
+  return { X: diameter, Y: getNumber(params, 'sizeY', { min: 0.1, defaultValue: diameter }) };
+};
+
+/**
+ * @brief Plans the size measurements of a bore or boss.
+ *
+ * The first of two passes crosses a round shape where the probe started, which can be off-center and measures
+ * less than the diameter. Only the second one goes through the center. A rectangle has the same width anywhere.
+ *
+ * @param params - see getSizes()
+ * @param axes - the measured axes in their order
+ * @param getContacts - gets an axis and returns the names of its two contacts
+ * @param offset - what to add to the distance of the contacts
+ * @return the measurements
+ */
+const measureSizes = (params, axes, getContacts, offset) => {
+  const sizes = getSizes(params);
+  const isRound = (params.sizeY === undefined);
+  return (isRound ? axes.slice(-1) : axes).map(axis => ({
+    type: MEASUREMENT_DIAMETER, axis, contacts: getContacts(axis), offset, expectedValue: sizes[axis],
+  }));
+};
+
+/**
  * @brief Plans the measurement of the center of a bore or pocket. The probe starts anywhere inside. The
  *   middle between two opposite walls does not depend on the size of the probe tip, and in a round bore
  *   it is the center even if the probe starts off-center.
  * @param profile - the probe profile
  * @param params - axes: 'x', 'y' or 'xy';
- *   diameter: the approximate diameter;
+ *   diameter: the approximate diameter, or the width of a slot;
+ *   sizeY: for a rectangular pocket, its approximate width in Y; the diameter is then the one in X;
  *   workPositionX, workPositionY: the work position of the center (default 0)
  * @return { steps, measurements }
  */
 const planBore = (profile, params) => {
-  const axes = getChoice(params, 'axes', BORE_AXES);
-  const diameter = getNumber(params, 'diameter', { min: 0.1 });
+  const axes = getChoice(params, 'axes', CENTER_AXES);
+  const sizes = getSizes(params);
   const surfaceValues = {
     X: getNumber(params, 'workPositionX', { defaultValue: 0 }),
     Y: getNumber(params, 'workPositionY', { defaultValue: 0 }),
   };
-  const lastAxis = axes[axes.length - 1];
   const getContacts = (axis) => [`${axis.toLowerCase()}1`, `${axis.toLowerCase()}2`];
 
   return {
@@ -298,10 +330,10 @@ const planBore = (profile, params) => {
       ...axes.flatMap(axis => {
         const contacts = getContacts(axis);
         return [
-          ...measureSurface(profile, axis, -1, getWallSearchDistance(diameter / 2), contacts[0]),
+          ...measureSurface(profile, axis, -1, getWallSearchDistance(sizes[axis] / 2), contacts[0]),
           moveBy(profile, axis, profile.releaseDistance),
           ...pause(profile),
-          ...measureSurface(profile, axis, 1, getWallSearchDistance(diameter), contacts[1]),
+          ...measureSurface(profile, axis, 1, getWallSearchDistance(sizes[axis]), contacts[1]),
           { type: STEP_MOVE_TO_MIDDLE, axis, contacts, feedrate: profile.travelFeedrate },
         ];
       }),
@@ -311,15 +343,64 @@ const planBore = (profile, params) => {
     ],
     measurements: [
       ...axes.map(axis => ({ type: MEASUREMENT_POSITION, axis, contacts: getContacts(axis), offset: 0 })),
-      // The first of two passes crosses the bore where the probe started, which can be off-center and
-      // measures less than the diameter. The second one goes through the center.
-      {
-        type: MEASUREMENT_DIAMETER,
-        axis: lastAxis,
-        contacts: getContacts(lastAxis),
-        offset: profile.tipDiameter,
-        expectedValue: diameter,
-      },
+      ...measureSizes(params, axes, getContacts, profile.tipDiameter),
+    ],
+  };
+};
+
+/**
+ * @brief Plans the measurement of the center of a boss, or of the middle of a web, from outside. The probe
+ *   starts above the middle. For each side, it moves out over the top, goes down, touches the side and comes
+ *   back up, so that it passes over the workpiece at the height it started at. As in a bore, the middle between
+ *   two opposite sides is the center of a round boss even if the probe starts off-center.
+ * @param profile - the probe profile
+ * @param params - axes: 'x', 'y' or 'xy';
+ *   diameter, sizeY: as in planBore(), for a round boss, a web or a rectangle;
+ *   clearance: how far beside the workpiece the probe goes down;
+ *   depth: how far it goes down from where it starts;
+ *   workPositionX, workPositionY: the work position of the center (default 0)
+ * @return { steps, measurements }
+ */
+const planBoss = (profile, params) => {
+  const axes = getChoice(params, 'axes', CENTER_AXES);
+  const sizes = getSizes(params);
+  const depth = getNumber(params, 'depth', { min: 0.1 });
+  const clearance = Math.max(getNumber(params, 'clearance', { min: 0.1 }), profile.releaseDistance);
+  const surfaceValues = {
+    X: getNumber(params, 'workPositionX', { defaultValue: 0 }),
+    Y: getNumber(params, 'workPositionY', { defaultValue: 0 }),
+  };
+  const { tipDiameter } = profile;
+  const getContacts = (axis) => [`${axis.toLowerCase()}1`, `${axis.toLowerCase()}2`];
+
+  return {
+    steps: [
+      ...axes.flatMap(axis => {
+        const contacts = getContacts(axis);
+        const size = sizes[axis];
+        // The size is a rough guess
+        const searchDistance = clearance + getWallSearchDistance(size) - size;
+        return [
+          moveBy(profile, axis, -((size + tipDiameter) / 2 + clearance)),
+          moveBy(profile, 'Z', -depth),
+          ...measureSurface(profile, axis, 1, searchDistance, contacts[0]),
+          moveTo(profile, axis, contacts[0], -clearance),
+          moveBy(profile, 'Z', depth),
+          moveTo(profile, axis, contacts[0], size + tipDiameter + clearance),
+          moveBy(profile, 'Z', -depth),
+          ...measureSurface(profile, axis, -1, searchDistance, contacts[1]),
+          moveTo(profile, axis, contacts[1], clearance),
+          moveBy(profile, 'Z', depth),
+          { type: STEP_MOVE_TO_MIDDLE, axis, contacts, feedrate: profile.travelFeedrate },
+        ];
+      }),
+      ...setWorkPosition(params, axes.map(axis => ({
+        axis, value: surfaceValues[axis], surfaceValue: surfaceValues[axis],
+      }))),
+    ],
+    measurements: [
+      ...axes.map(axis => ({ type: MEASUREMENT_POSITION, axis, contacts: getContacts(axis), offset: 0 })),
+      ...measureSizes(params, axes, getContacts, -tipDiameter),
     ],
   };
 };
@@ -329,6 +410,7 @@ const PLANNERS = {
   [PROBE_OPERATION_EDGE]: planEdge,
   [PROBE_OPERATION_CORNER]: planCorner,
   [PROBE_OPERATION_BORE]: planBore,
+  [PROBE_OPERATION_BOSS]: planBoss,
 };
 
 /**
