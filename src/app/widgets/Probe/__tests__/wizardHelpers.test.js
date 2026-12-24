@@ -104,7 +104,7 @@ test('describes the results, with the new position and the difference to the exp
 
   expect(getResultRows(createRun({ axes: 'x', diameter: 20 }), 'mm')).toEqual([
     { name: 'Center X', value: '18.950 mm', note: 'now G54 X0' },
-    { name: 'Diameter', value: '19.900 mm', note: '−0.100 mm' }
+    { name: 'Width X', value: '19.900 mm', note: '−0.100 mm' }
   ]);
   expect(getResultRows(createRun({ axes: 'x', diameter: 20, isMeasureOnly: true }), 'mm')[0].note).toBe('');
 });
@@ -174,7 +174,8 @@ describe('diagram', () => {
     ...['front-left', 'front-right', 'back-left', 'back-right'].flatMap(corner => (
       [true, false].map(isInside => ['corner', { corner, isInside }])
     )),
-    ...['x', 'y', 'xy'].map(axes => ['bore', { axes }])
+    ...['x', 'y', 'xy'].flatMap(axes => [['bore', { axes }], ['boss', { axes }]]),
+    ...['bore', 'boss'].map(operation => [operation, { axes: 'xy', isRectangular: true, sizeY: 30 }])
   ];
 
   // The arrows must show what the server does
@@ -232,7 +233,7 @@ describe('diagram', () => {
 test('offers the same operations for each kind of probe as the server', () => {
   Object.keys(KIND_OPERATIONS).forEach(kind => {
     const isAccepted = (operation) => !validateProbeProfile({ name: 'Test', kind, operations: [operation] }).error;
-    expect(['z', 'edge', 'corner', 'bore'].filter(isAccepted)).toEqual(KIND_OPERATIONS[kind]);
+    expect(['z', 'edge', 'corner', 'bore', 'boss'].filter(isAccepted)).toEqual(KIND_OPERATIONS[kind]);
   });
 });
 
@@ -247,7 +248,8 @@ test.each([
   // Zero at the front left corner of the stock, for a pocket from 20 to 80
   ['corner', { corner: 'front-left', isInside: true }, [20, 20], { X: 20, Y: 20 }],
   ['corner', { corner: 'back-right', isInside: true }, [-80, -80], { X: 80, Y: 80 }],
-  ['bore', { axes: 'y' }, [-5], { Y: -5 }]
+  ['bore', { axes: 'y' }, [-5], { Y: -5 }],
+  ['boss', { axes: 'xy' }, [-5, 2], { X: -5, Y: 2 }]
 ])('an offset sets the work position on the correct side of the zero point (%s %j)', (operation, params, values, expected) => {
   const profile = createProfile('3d-probe');
   const allParams = { ...DEFAULT_PARAMS, ...params };
@@ -275,7 +277,8 @@ describe('getRoutineParams', () => {
     ['edge', { side: 'right', zeroOffset: -3 }],
     ['corner', { corner: 'back-right', isInside: false, sideDistance: 12, zeroOffsetX: 4, zeroOffsetY: -5 }],
     ['corner', { corner: 'front-left', isInside: true, pocketSize: 30, zeroOffsetX: 0, zeroOffsetY: 7 }],
-    ['bore', { axes: 'x', diameter: 15, workPositionX: 1, workPositionY: 2 }]
+    ['bore', { axes: 'x', diameter: 15, isRectangular: false, workPositionX: 1, workPositionY: 2 }],
+    ['boss', { axes: 'xy', diameter: 15, isRectangular: true, sizeY: 25, clearance: 4, depth: 6, workPositionX: 1, workPositionY: 2 }]
   ])('restores the values of the wizard: %s %j', (operation, values) => {
     const params = getOperationParams(operation, profile, { ...DEFAULT_PARAMS, ...values });
 

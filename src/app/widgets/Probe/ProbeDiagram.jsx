@@ -49,8 +49,15 @@ class ProbeDiagram extends PureComponent {
     if (name === 'pocket') {
       return `${i18n._('Pocket')} ~${lengthText}`;
     }
-    if (name === 'bore') {
+    if (name === 'diameter') {
       return `⌀ ~${lengthText}`;
+    }
+    if (name === 'widths') {
+      const [x, y] = [values.X, values.Y].map(value => (Number.isFinite(value) ? value : null));
+      return `~${x === null ? '' : formatLength(x, units, { hasUnit: false })} × ${y === null ? '' : formatLength(y, units)}`;
+    }
+    if (name === 'width') {
+      return `~${lengthText}`;
     }
     return Object.keys(values)
       .map(axis => `${axis}${Number.isFinite(values[axis]) ? formatLength(values[axis], units, { hasUnit: false }) : ''}`)

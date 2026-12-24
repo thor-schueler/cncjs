@@ -2,7 +2,7 @@
 // moves and touches in order, and what the new work position is.
 //
 // createProbeDiagram() returns shapes in a box of 240 x 180, and ProbeDiagram.jsx draws them. Sides,
-// corners and bores are seen from above, with the back of the machine at the top (Y+ is up). A Z surface
+// corners, bores and bosses are seen from above, with the back of the machine at the top (Y+ is up). A Z surface
 // and the touch plate for the tools are seen from the front.
 //
 // Shapes:
@@ -18,13 +18,14 @@
 import {
   PROBE_KIND_TOUCH_PLATE,
   PROBE_OPERATION_BORE,
+  PROBE_OPERATION_BOSS,
   PROBE_OPERATION_CORNER,
   PROBE_OPERATION_EDGE,
   PROBE_OPERATION_TOOL,
   PROBE_OPERATION_TOOL_SETTER,
   PROBE_OPERATION_Z
 } from './constants';
-import { getProbeDirections } from './wizardHelpers';
+import { getProbeDirections, isRectangle } from './wizardHelpers';
 
 export const DIAGRAM_WIDTH = 240;
 export const DIAGRAM_HEIGHT = 180;
@@ -331,20 +332,46 @@ const drawCorner = (profile, params) => {
   });
 };
 
+/**
+ * @brief Draws the outline of a bore, a boss, a rectangle, a slot or a web around the middle.
+ * @param role - the role of the shape
+ * @param params - the operation parameters
+ * @param sizes - half the size of each form: { round, rectangle: [x, y], x: [x, y], y: [x, y] }; x and y are for
+ *   one measured axis
+ * @return { shape, halfX, halfY, isRound }
+ */
+const drawOutline = (role, params, sizes) => {
+  if (params.axes === 'xy' && !isRectangle(params)) {
+    return { shape: circle(role, MIDDLE_X, MIDDLE_Y, sizes.round), halfX: sizes.round, halfY: sizes.round, isRound: true };
+  }
+  const [halfX, halfY] = (params.axes === 'xy') ? sizes.rectangle : sizes[params.axes];
+  return { shape: rect(role, MIDDLE_X - halfX, MIDDLE_Y - halfY, 2 * halfX, 2 * halfY), halfX, halfY, isRound: false };
+};
+
+const getSizeLabel = (params) => {
+  if (isRectangle(params)) {
+    return { name: 'widths', values: { X: params.diameter, Y: params.sizeY } };
+  }
+  return { name: (params.axes === 'xy') ? 'diameter' : 'width', length: params.diameter };
+};
+
 const drawBore = (profile, params) => {
-  const radius = 34;
+  const { shape, halfX, halfY, isRound } = drawOutline('pocket', params, {
+    round: 34, rectangle: [54, 30], x: [30, 34], y: [54, 26]
+  });
   const hasX = params.axes.includes('x');
   const hasY = params.axes.includes('y');
   // The probe may start anywhere inside. Once X is measured, it is in the middle in X.
   const [probeX, probeY] = [MIDDLE_X - 12, MIDDLE_Y + 10];
   const crossX = hasX ? MIDDLE_X : probeX;
-  const halfChordX = Math.sqrt((radius ** 2) - ((probeY - MIDDLE_Y) ** 2)) - 2;
-  const halfChordY = Math.sqrt((radius ** 2) - ((crossX - MIDDLE_X) ** 2)) - 2;
+  const getHalfChord = (half, distance) => (isRound ? Math.sqrt((half ** 2) - (distance ** 2)) : half) - 2;
+  const halfChordX = getHalfChord(halfX, probeY - MIDDLE_Y);
+  const halfChordY = getHalfChord(halfY, crossX - MIDDLE_X);
   const firstTouchY = hasX ? 2 : 0;
 
   return [
     drawWorkpiece(),
-    circle('pocket', MIDDLE_X, MIDDLE_Y, radius),
+    shape,
     ...drawCross(MIDDLE_X, MIDDLE_Y),
     ...(hasX ? [
       arrow([probeX - 7, probeY], [MIDDLE_X - halfChordX, probeY], 0),
@@ -359,7 +386,37 @@ const drawBore = (profile, params) => {
       ...(hasX && { X: params.workPositionX }),
       ...(hasY && { Y: params.workPositionY })
     }, MIDDLE_X, WORKPIECE.y + 14, 'middle'),
-    text(MIDDLE_X, FRONT - 6, { name: 'bore', length: params.diameter })
+    text(MIDDLE_X, FRONT - 6, getSizeLabel(params))
+  ];
+};
+
+const drawBoss = (profile, params) => {
+  const { shape, halfX, halfY } = drawOutline('workpiece', params, {
+    round: 28, rectangle: [40, 26], x: [22, 56], y: [56, 22]
+  });
+  const hasX = params.axes.includes('x');
+  const hasY = params.axes.includes('y');
+  const labelX = MIDDLE_X + 42;
+
+  // The probe moves over the top to each side (dashed), goes down there and touches the side
+  const drawTouches = (toPoint, half, firstTouch) => [
+    line('move', [toPoint(-half - 34), toPoint(half + 34)]),
+    arrow(toPoint(-half - 28), toPoint(-half - 2), firstTouch),
+    arrow(toPoint(half + 28), toPoint(half + 2), firstTouch + 1)
+  ];
+
+  return [
+    shape,
+    ...(hasX ? drawTouches((distance) => [MIDDLE_X + distance, MIDDLE_Y], halfX, 0) : []),
+    // Y+ is up
+    ...(hasY ? drawTouches((distance) => [MIDDLE_X, MIDDLE_Y - distance], halfY, hasX ? 2 : 0) : []),
+    ...drawCross(MIDDLE_X, MIDDLE_Y),
+    drawProbe(MIDDLE_X, MIDDLE_Y),
+    ...drawWorkPosition(params, {
+      ...(hasX && { X: params.workPositionX }),
+      ...(hasY && { Y: params.workPositionY })
+    }, labelX, MIDDLE_Y - 34),
+    text(labelX, MIDDLE_Y + 44, getSizeLabel(params), { anchor: 'start' })
   ];
 };
 
@@ -375,6 +432,7 @@ export const createProbeDiagram = (operation, profile, params) => ({
   [PROBE_OPERATION_EDGE]: drawEdge,
   [PROBE_OPERATION_CORNER]: drawCorner,
   [PROBE_OPERATION_BORE]: drawBore,
+  [PROBE_OPERATION_BOSS]: drawBoss,
   [PROBE_OPERATION_TOOL]: drawTool,
   [PROBE_OPERATION_TOOL_SETTER]: drawToolSetter
 }[operation](profile, params));

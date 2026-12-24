@@ -7,6 +7,7 @@ import {
   PROBE_KIND_NEEDLE,
   PROBE_KIND_TOUCH_PLATE,
   PROBE_OPERATION_BORE,
+  PROBE_OPERATION_BOSS,
   PROBE_OPERATION_CORNER,
   PROBE_OPERATION_EDGE,
   PROBE_OPERATION_TOOL,
@@ -27,11 +28,22 @@ import { formatFeedrate, formatLength } from './format';
 // React escapes the texts, so i18next must not do it as well ("mm/min")
 const RAW_VALUES = { escapeValue: false };
 
+const ALL_OPERATIONS = [
+  PROBE_OPERATION_Z,
+  PROBE_OPERATION_EDGE,
+  PROBE_OPERATION_CORNER,
+  PROBE_OPERATION_BORE,
+  PROBE_OPERATION_BOSS
+];
+
+// The operations that find a center, from two opposite sides in each axis
+const CENTER_OPERATIONS = [PROBE_OPERATION_BORE, PROBE_OPERATION_BOSS];
+
 // The operations each kind of probe can be used for, as in the server's lib/probe/profiles.js
 export const KIND_OPERATIONS = {
   [PROBE_KIND_TOUCH_PLATE]: [PROBE_OPERATION_Z, PROBE_OPERATION_EDGE],
-  [PROBE_KIND_3D_PROBE]: [PROBE_OPERATION_Z, PROBE_OPERATION_EDGE, PROBE_OPERATION_CORNER, PROBE_OPERATION_BORE],
-  [PROBE_KIND_NEEDLE]: [PROBE_OPERATION_Z, PROBE_OPERATION_EDGE, PROBE_OPERATION_CORNER, PROBE_OPERATION_BORE]
+  [PROBE_KIND_3D_PROBE]: ALL_OPERATIONS,
+  [PROBE_KIND_NEEDLE]: ALL_OPERATIONS
 };
 
 // Values of a new profile for each kind of probe, in mm and mm/min
@@ -65,18 +77,24 @@ export const DEFAULT_PARAMS = {
   zeroOffset: 0,
   zeroOffsetX: 0,
   zeroOffsetY: 0,
-  // The center of a bore
+  // The center of a bore or boss
   workPositionX: 0,
   workPositionY: 0,
   sideDistance: 10,
   pocketSize: 40,
   axes: 'xy',
   diameter: 20,
+  // For a rectangular pocket or boss, the diameter is its width in X
+  isRectangular: false,
+  sizeY: 20,
+  // How far beside a boss the probe goes down, and how far
+  clearance: 5,
+  depth: 5,
   toolDiameter: 6
 };
 
 // Operations that leave the work position as it is, unless the user wants to set it
-export const DEFAULT_MEASURE_ONLY_OPERATIONS = [PROBE_OPERATION_BORE];
+export const DEFAULT_MEASURE_ONLY_OPERATIONS = CENTER_OPERATIONS;
 
 /**
  * @brief Creates the data of a new probe profile.
@@ -112,6 +130,7 @@ export const getOperationName = (operation) => ({
   [PROBE_OPERATION_EDGE]: i18n._('Side'),
   [PROBE_OPERATION_CORNER]: i18n._('Corner'),
   [PROBE_OPERATION_BORE]: i18n._('Bore'),
+  [PROBE_OPERATION_BOSS]: i18n._('Boss'),
   [PROBE_OPERATION_TOOL]: i18n._('Tool'),
   [PROBE_OPERATION_TOOL_SETTER]: i18n._('Touch Plate Height')
 }[operation]);
@@ -131,7 +150,7 @@ export const getCornerName = (corner) => ({
 }[corner]);
 
 /**
- * @brief Gets the direction in which an operation probes each axis. A bore is probed in both directions.
+ * @brief Gets the direction in which an operation probes each axis. A bore and a boss are probed in both directions.
  * @param operation - the operation
  * @param params - the parameters of the wizard or of a request
  * @return 1 or -1 for each probed axis, e.g. { X: 1, Y: -1 }
@@ -158,8 +177,8 @@ export const getProbeDirections = (operation, params) => {
  * @brief Converts the offsets to the zero point to the work positions of the measured surfaces.
  * @param operation - the operation
  * @param params - the parameters of the wizard; an offset is null while its text is not a number
- * @return the work position parameters for the server, NaN without an offset; empty for a bore, which has no
- *   offsets
+ * @return the work position parameters for the server, NaN without an offset; empty for a bore or boss, which
+ *   have no offsets
  */
 export const getWorkPositions = (operation, params) => {
   const directions = getProbeDirections(operation, params);
@@ -171,6 +190,13 @@ export const getWorkPositions = (operation, params) => {
     return { ...acc, [`workPosition${suffix}`]: (offset === null) ? NaN : (-directions[axis] * offset) + 0 };
   }, {});
 };
+
+/**
+ * @brief Checks whether an operation that finds a center has its own size for each axis.
+ * @param params - the parameters of the wizard or of a request
+ * @return true for a rectangle
+ */
+export const isRectangle = ({ axes, isRectangular = true, sizeY }) => (axes === 'xy') && isRectangular && (sizeY !== undefined);
 
 /**
  * @brief Selects the parameters an operation uses.
@@ -186,14 +212,15 @@ export const getOperationParams = (operation, profile, params, isMeasureOnly = f
     [PROBE_OPERATION_Z]: [],
     [PROBE_OPERATION_EDGE]: ['side', isTouchPlate && 'toolDiameter'],
     [PROBE_OPERATION_CORNER]: ['corner', 'isInside', params.isInside ? 'pocketSize' : 'sideDistance'],
-    [PROBE_OPERATION_BORE]: ['axes', 'workPositionX', 'workPositionY', 'diameter']
+    [PROBE_OPERATION_BORE]: ['axes', 'workPositionX', 'workPositionY', 'diameter', isRectangle(params) && 'sizeY'],
+    [PROBE_OPERATION_BOSS]: ['axes', 'workPositionX', 'workPositionY', 'diameter', isRectangle(params) && 'sizeY', 'clearance', 'depth']
   }[operation].filter(Boolean);
   const workPositions = getWorkPositions(operation, params);
 
   const isPositive = (key) => !keys.includes(key) || params[key] >= 0.1;
   const isValid = keys.every(key => params[key] !== null && params[key] !== undefined) &&
     Object.values(workPositions).every(Number.isFinite) &&
-    ['sideDistance', 'pocketSize', 'diameter'].every(isPositive) &&
+    ['sideDistance', 'pocketSize', 'diameter', 'sizeY', 'clearance', 'depth'].every(isPositive) &&
     (!keys.includes('toolDiameter') || params.toolDiameter >= 0);
   if (!isValid) {
     return null;
@@ -209,9 +236,14 @@ export const getOperationParams = (operation, profile, params, isMeasureOnly = f
  */
 export const getRoutineParams = ({ operation, params }) => {
   const otherParams = omit(params, ['isMeasureOnly', 'workPosition', 'workPositionX', 'workPositionY']);
-  if (operation === PROBE_OPERATION_BORE) {
+  if (CENTER_OPERATIONS.includes(operation)) {
     // The position of the center, not an offset
-    return { ...otherParams, workPositionX: params.workPositionX ?? 0, workPositionY: params.workPositionY ?? 0 };
+    return {
+      ...otherParams,
+      isRectangular: isRectangle(params),
+      workPositionX: params.workPositionX ?? 0,
+      workPositionY: params.workPositionY ?? 0
+    };
   }
 
   const directions = getProbeDirections(operation, params);
@@ -243,6 +275,9 @@ export const getStartInstruction = (operation, params) => {
   if (operation === PROBE_OPERATION_BORE) {
     return i18n._('Start anywhere inside the bore, below its edge.');
   }
+  if (operation === PROBE_OPERATION_BOSS) {
+    return i18n._('Start above the middle of the boss, just above its top.');
+  }
   if (params.isInside) {
     return i18n._('Start inside the pocket, below its edge.');
   }
@@ -269,6 +304,9 @@ export const getWarnings = (operation, profile) => {
   if (operation === PROBE_OPERATION_Z && profile.kind !== PROBE_KIND_TOUCH_PLATE) {
     warnings.push(i18n._('This Z position is valid for the probe only. Set Z again with the tool before you cut.'));
   }
+  if (operation === PROBE_OPERATION_BOSS) {
+    warnings.push(i18n._('The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.'));
+  }
   if (profile.kind === PROBE_KIND_NEEDLE) {
     warnings.push(i18n._('The workpiece must conduct electricity and be connected to the probe circuit.'));
   }
@@ -282,7 +320,7 @@ export const getWarnings = (operation, profile) => {
  * @return a list of { key, axis }: the parameter and its axis
  */
 export const getWorkPositionFields = (operation, params) => {
-  if (operation === PROBE_OPERATION_BORE) {
+  if (CENTER_OPERATIONS.includes(operation)) {
     return [
       { key: 'workPositionX', axis: 'X' },
       { key: 'workPositionY', axis: 'Y' }
@@ -298,7 +336,8 @@ export const getWorkPositionTitle = (operation) => ({
   [PROBE_OPERATION_Z]: i18n._('Offset from the surface to the zero point'),
   [PROBE_OPERATION_EDGE]: i18n._('Offset from the side to the zero point'),
   [PROBE_OPERATION_CORNER]: i18n._('Offset from the corner to the zero point'),
-  [PROBE_OPERATION_BORE]: i18n._('The center becomes')
+  [PROBE_OPERATION_BORE]: i18n._('The center becomes'),
+  [PROBE_OPERATION_BOSS]: i18n._('The center becomes')
 }[operation]);
 
 /**
@@ -308,7 +347,7 @@ export const getWorkPositionTitle = (operation) => ({
  * @return the text of the tooltip
  */
 export const getWorkPositionHelp = (operation, axis) => {
-  if (operation === PROBE_OPERATION_BORE) {
+  if (CENTER_OPERATIONS.includes(operation)) {
     return i18n._('The {{axis}} position of the center in your program. Enter 0 if the center is the zero point.', { axis });
   }
   if (operation === PROBE_OPERATION_Z) {
@@ -318,6 +357,19 @@ export const getWorkPositionHelp = (operation, axis) => {
 };
 
 export const getSideDistanceHelp = () => i18n._('How far the probe moves sideways before it probes each side: the dashed line in the picture. The probe starts diagonally off the corner, so enter more than its distance to the corner. Otherwise it passes the workpiece without touching it. Enter more if the corner is rounded or chamfered.');
+
+export const getClearanceHelp = () => i18n._('How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.');
+
+export const getDepthHelp = () => i18n._('How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.');
+
+/**
+ * @brief Explains what a single axis is for.
+ * @param operation - an operation that finds a center
+ * @return the text
+ */
+export const getSingleAxisHelp = (operation) => ((operation === PROBE_OPERATION_BORE)
+  ? i18n._('X or Y alone finds the middle of a slot and its width.')
+  : i18n._('X or Y alone finds the middle of a web and its width.'));
 
 const getDirectionName = (axis, distance) => `${axis}${(distance < 0) ? '−' : '+'}`;
 
@@ -402,7 +454,8 @@ export const getResultRows = ({ request, results, steps, wcs }, units) => {
     [PROBE_OPERATION_Z]: i18n._('Surface (Z)'),
     [PROBE_OPERATION_EDGE]: i18n._('Side'),
     [PROBE_OPERATION_CORNER]: i18n._('Corner'),
-    [PROBE_OPERATION_BORE]: i18n._('Center')
+    [PROBE_OPERATION_BORE]: i18n._('Center'),
+    [PROBE_OPERATION_BOSS]: i18n._('Center')
   };
   const { positions = [] } = { ...steps.find(({ type }) => type === STEP_SET_WORK_POSITION) };
 
@@ -410,7 +463,8 @@ export const getResultRows = ({ request, results, steps, wcs }, units) => {
     if (type === MEASUREMENT_DIAMETER) {
       const difference = value - expectedValue;
       return {
-        name: i18n._('Diameter'),
+        // One axis measures a slot or a web
+        name: (request.params.axes === 'xy' && !isRectangle(request.params)) ? i18n._('Diameter') : `${i18n._('Width')} ${axis}`,
         value: formatLength(value, units, { isFixed: true }),
         note: `${(difference < 0) ? '−' : '+'}${formatLength(Math.abs(difference), units, { isFixed: true })}`
       };

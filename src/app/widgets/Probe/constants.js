@@ -13,6 +13,7 @@ export const PROBE_OPERATION_Z = 'z';
 export const PROBE_OPERATION_EDGE = 'edge';
 export const PROBE_OPERATION_CORNER = 'corner';
 export const PROBE_OPERATION_BORE = 'bore';
+export const PROBE_OPERATION_BOSS = 'boss';
 
 // Operations of the Tool widget, as in the server's lib/probe/tool.js: they use the touch plate at the tool
 // probe position

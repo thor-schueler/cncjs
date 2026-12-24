@@ -14,6 +14,7 @@ import {
   MODAL_NONE,
   PROBE_KIND_TOUCH_PLATE,
   PROBE_OPERATION_BORE,
+  PROBE_OPERATION_BOSS,
   PROBE_OPERATION_EDGE,
   PROBE_OPERATION_Z
 } from './constants';
@@ -24,16 +25,20 @@ import ProbeDiagram from './ProbeDiagram';
 import {
   DEFAULT_MEASURE_ONLY_OPERATIONS,
   DEFAULT_PARAMS,
+  getClearanceHelp,
   getCornerName,
+  getDepthHelp,
   getOperationName,
   getOperationParams,
   getRoutineParams,
   getSideDistanceHelp,
   getSideName,
+  getSingleAxisHelp,
   getWorkPositionFields,
   getWorkPositionHelp,
   getWorkPositionTitle,
-  getWorkPositions
+  getWorkPositions,
+  isRectangle
 } from './wizardHelpers';
 import styles from './index.styl';
 
@@ -445,7 +450,11 @@ class Wizard extends PureComponent {
       );
     }
 
-    if (operation === PROBE_OPERATION_BORE) {
+    if (operation === PROBE_OPERATION_BORE || operation === PROBE_OPERATION_BOSS) {
+      const isBoss = (operation === PROBE_OPERATION_BOSS);
+      const hasSizes = isRectangle(params);
+      const widthName = hasSizes ? i18n._('Width X (approx.)') : i18n._('Width (approx.)');
+      const sizeName = (params.axes === 'xy' && !hasSizes) ? i18n._('Diameter (approx.)') : widthName;
       return (
         <div>
           {this.renderChoice({
@@ -455,9 +464,24 @@ class Wizard extends PureComponent {
             getName: (axes) => axes.toUpperCase(),
             onSelect: (axes) => this.setParam('axes', axes)
           })}
+          {params.axes === 'xy' && this.renderChoice({
+            label: i18n._('Shape'),
+            options: [false, true],
+            selected: params.isRectangular,
+            getName: (isRectangular) => (isRectangular ? i18n._('Rectangular') : i18n._('Round')),
+            onSelect: (isRectangular) => this.setParam('isRectangular', isRectangular)
+          })}
           <div className="row">
-            {this.renderNumber('diameter', i18n._('Diameter (approx.)'), { min: 0.1 })}
+            {this.renderNumber('diameter', sizeName, { min: 0.1 })}
+            {hasSizes && this.renderNumber('sizeY', i18n._('Width Y (approx.)'), { min: 0.1 })}
           </div>
+          {isBoss && (
+            <div className="row">
+              {this.renderNumber('clearance', i18n._('Clearance'), { min: 0.1, help: getClearanceHelp() })}
+              {this.renderNumber('depth', i18n._('Depth'), { min: 0.1, help: getDepthHelp() })}
+            </div>
+          )}
+          {!hasSizes && <p className={styles.hint}>{getSingleAxisHelp(operation)}</p>}
         </div>
       );
     }
