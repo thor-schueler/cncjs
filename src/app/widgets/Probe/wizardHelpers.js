@@ -1,18 +1,24 @@
 import i18n from 'app/lib/i18n';
 import {
   MEASUREMENT_DIAMETER,
+  MEASUREMENT_SETTER_HEIGHT,
   PROBE_KIND_3D_PROBE,
   PROBE_KIND_NEEDLE,
   PROBE_KIND_TOUCH_PLATE,
   PROBE_OPERATION_BORE,
   PROBE_OPERATION_CORNER,
   PROBE_OPERATION_EDGE,
+  PROBE_OPERATION_TOOL,
+  PROBE_OPERATION_TOOL_SETTER,
   PROBE_OPERATION_Z,
+  STEP_CANCEL_TOOL_OFFSET,
   STEP_MOVE_BY,
   STEP_MOVE_TO,
+  STEP_MOVE_TO_MACHINE_POSITION,
   STEP_MOVE_TO_MIDDLE,
   STEP_PAUSE,
   STEP_PROBE,
+  STEP_SET_TOOL_OFFSET,
   STEP_SET_WORK_POSITION
 } from './constants';
 import { formatFeedrate, formatLength } from './format';
@@ -104,7 +110,9 @@ export const getOperationName = (operation) => ({
   [PROBE_OPERATION_Z]: i18n._('Surface (Z)'),
   [PROBE_OPERATION_EDGE]: i18n._('Side'),
   [PROBE_OPERATION_CORNER]: i18n._('Corner'),
-  [PROBE_OPERATION_BORE]: i18n._('Bore')
+  [PROBE_OPERATION_BORE]: i18n._('Bore'),
+  [PROBE_OPERATION_TOOL]: i18n._('Tool'),
+  [PROBE_OPERATION_TOOL_SETTER]: i18n._('Touch Plate Height')
 }[operation]);
 
 export const getSideName = (side) => ({
@@ -200,6 +208,12 @@ export const getOperationParams = (operation, profile, params, isMeasureOnly = f
  * @return the instruction
  */
 export const getStartInstruction = (operation, params) => {
+  if (operation === PROBE_OPERATION_TOOL) {
+    return i18n._('The tool goes to the tool probe position, from any position of the machine.');
+  }
+  if (operation === PROBE_OPERATION_TOOL_SETTER) {
+    return i18n._('Start above the surface, within the search distance. The probe touches the surface first, and then the touch plate at the tool probe position.');
+  }
   if (operation === PROBE_OPERATION_Z) {
     return i18n._('Start above the surface, within the search distance.');
   }
@@ -218,11 +232,20 @@ export const getStartInstruction = (operation, params) => {
 /**
  * @brief Collects what the user should know before the operation runs.
  * @param operation - the operation
- * @param profile - the selected probe profile
+ * @param profile - the selected probe profile; null for an operation without a probe
  * @return the warnings
  */
 export const getWarnings = (operation, profile) => {
   const warnings = [];
+  if ([PROBE_OPERATION_TOOL, PROBE_OPERATION_TOOL_SETTER].includes(operation)) {
+    warnings.push(i18n._('This run moves to machine positions. Home the machine first, and keep the way to the tool probe position clear.'));
+  }
+  if (operation === PROBE_OPERATION_TOOL_SETTER) {
+    warnings.push(i18n._('Tools measured before have used the old height. Measure the tool again before you cut.'));
+  }
+  if (operation === PROBE_OPERATION_TOOL) {
+    return warnings; // it uses no probe
+  }
   if (operation === PROBE_OPERATION_Z && profile.kind !== PROBE_KIND_TOUCH_PLATE) {
     warnings.push(i18n._('This Z position is valid for the probe only. Set Z again with the tool before you cut.'));
   }
@@ -328,6 +351,23 @@ export const getStepDescription = (step, { units, wcs }) => {
       interpolation: RAW_VALUES
     });
   }
+  if (type === STEP_MOVE_TO_MACHINE_POSITION) {
+    return i18n._('Move to machine position {{position}}', {
+      position: Object.keys(step.position)
+        .map(key => `${key.toUpperCase()}${formatLength(step.position[key], units, { hasUnit: false })}`)
+        .join(' '),
+      interpolation: RAW_VALUES
+    });
+  }
+  if (type === STEP_CANCEL_TOOL_OFFSET) {
+    return i18n._('Cancel the tool length offset');
+  }
+  if (type === STEP_SET_TOOL_OFFSET) {
+    return i18n._('Set the tool length offset: measured position = {{position}}', {
+      position: `Z${formatLength(step.value, units, { hasUnit: false })}`,
+      interpolation: RAW_VALUES
+    });
+  }
   return type;
 };
 
@@ -353,6 +393,14 @@ export const getResultRows = ({ request, results, steps, wcs }, units) => {
         name: i18n._('Diameter'),
         value: formatLength(value, units, { isFixed: true }),
         note: `${(difference < 0) ? '−' : '+'}${formatLength(Math.abs(difference), units, { isFixed: true })}`
+      };
+    }
+
+    if (type === MEASUREMENT_SETTER_HEIGHT) {
+      return {
+        name: i18n._('Touch Plate Height'),
+        value: formatLength(value, units, { isFixed: true }),
+        note: i18n._('saved')
       };
     }
 

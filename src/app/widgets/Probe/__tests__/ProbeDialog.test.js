@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import controller from 'app/lib/controller';
 import { getMeasurementResults, planProbeOperation } from '../../../../server/lib/probe/operations';
+import { planToolProbing } from '../../../../server/lib/probe/tool';
 import ProbeDialog from '../ProbeDialog';
 import { createProfile } from '../wizardHelpers';
 
@@ -124,4 +125,17 @@ test('shows the progress of manual lines in the lines themselves', () => {
   expect(html).not.toContain('<svg');
   expect(lines.every(line => html.includes(line))).toBe(true);
   expect(controller.command).not.toHaveBeenCalled();
+});
+
+test.each([[0, 0], [2, 1]])('counts one touch for a tool, with a release distance of %d', (toolProbeReleaseDistance, contactsBefore) => {
+  const toolRequest = { operation: 'tool' };
+  const toolSteps = planToolProbing({
+    toolProbeCommand: 'G38.2', toolProbeDistance: 50, toolProbeFeedrate: 100, toolProbeReleaseDistance, toolProbeSlowFeedrate: 10, touchPlateHeight: 0
+  }, false);
+  const contacts = Array(contactsBefore).fill({ z: 1 });
+  const run = { ...runningState, request: toolRequest, profile: null, steps: toolSteps, contacts };
+  const html = getHtml(mount({ request: toolRequest, run }));
+
+  expect(getText(html)).toContain('Touch 1 of 1');
+  expect(html).toContain('<svg');
 });

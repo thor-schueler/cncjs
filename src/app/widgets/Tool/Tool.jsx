@@ -2,6 +2,7 @@ import get from 'lodash/get';
 import classNames from 'classnames';
 import { ensureNumber, ensureString } from 'ensure-type';
 import uniqueId from 'lodash/uniqueId';
+import moment from 'moment';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import ReactDOM from 'react-dom';
@@ -14,13 +15,11 @@ import { Tooltip } from 'app/components/Tooltip';
 import i18n from 'app/lib/i18n';
 import { mapValueToUnits } from 'app/lib/units';
 import {
-  GRBL,
-  MARLIN,
-  SMOOTHIE,
-  TINYG,
   METRIC_UNITS
 } from '../../constants';
+import { PROBE_OPERATION_TOOL } from '../Probe/constants';
 import {
+  MODAL_MEASURE_TOUCH_PLATE,
   TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS,
   TOOL_CHANGE_POLICY_SEND_M6_COMMANDS,
   TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS,
@@ -30,6 +29,7 @@ import {
 import iconPin from './images/pin.svg';
 import styles from './index.styl';
 import insertAtCaret from './insertAtCaret';
+import SettingInput from './SettingInput';
 import variables from './variables';
 
 const TOOL_PROBE_OVERRIDE_WCS_EXAMPLE = `
@@ -42,16 +42,21 @@ G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]
 `.trim();
 
 const TOOL_PROBE_OVERRIDE_TLO_EXAMPLE = `
-; Probe the tool
-G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]
 ; Cancel the previous tool length offset
 G49
 ; Pause for 1 second
 %wait 1
 %wait
+; Probe the tool
+G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]
+; Wait until the probe result is known
+%wait
 ; Set tool length offset
-G43.1 Z[posz - touch_plate_height]
+G43.1 Z[probedz - touch_plate_height]
 `.trim();
+
+// How far the tool moves up between the two touches when the second one is turned on, in mm
+const DEFAULT_RELEASE_DISTANCE = 1;
 
 const copyToClipboard = value => {
   const el = document.createElement('textarea');
@@ -165,8 +170,10 @@ class Tool extends PureComponent {
     const { state, actions } = this.props;
     const {
       canClick,
-      controller,
+      canProbe,
       isReady,
+      metricToolConfig,
+      toolProbeCommands,
       units,
       toolConfig,
     } = state;
@@ -194,7 +201,15 @@ class Tool extends PureComponent {
     const toolProbeCommand = get(toolConfig, 'toolProbeCommand');
     const toolProbeDistance = get(toolConfig, 'toolProbeDistance');
     const toolProbeFeedrate = get(toolConfig, 'toolProbeFeedrate');
-    const touchPlateHeight = get(toolConfig, 'touchPlateHeight');
+    const {
+      toolProbeReleaseDistance,
+      toolProbeSlowFeedrate,
+      touchPlateHeight,
+      touchPlateHeightMeasuredAt,
+    } = metricToolConfig;
+    // G38.4 and G38.5 move away from the touch plate, so they cannot probe it again
+    const canProbeTwice = ['G38.2', 'G38.3'].includes(toolProbeCommand);
+    const isProbedTwice = (toolProbeReleaseDistance > 0);
     const isManualToolChange = [
       TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS,
       TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO,
@@ -206,70 +221,8 @@ class Tool extends PureComponent {
     ].includes(toolChangePolicy);
     const isToolProbeCustomCommandsView = (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING);
 
-    const toolProbeCommands = (() => {
-      const lines = [];
-
-      if (controller.type === MARLIN) {
-        lines.push('; Probe the tool');
-        lines.push('G91');
-        lines.push('[tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-        if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
-          lines.push('; Set the current work Z position (posz) to the touch plate height');
-          lines.push('G92 Z[touch_plate_height]');
-        } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
-          lines.push('; Pause for 1 second');
-          lines.push('%wait 1');
-          lines.push('; Set the current work Z position (posz) to the touch plate height');
-          lines.push('G92 Z[touch_plate_height]');
-        }
-        return lines.join('\n');
-      }
-
-      if (controller.type === GRBL || controller.type === SMOOTHIE) {
-        lines.push('; Probe the tool');
-        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-        if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
-          lines.push('; Set coordinate system offset');
-          lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
-          if (controller.type === GRBL) {
-            lines.push('; Wait until the offset is stored');
-            lines.push('%wait');
-          }
-        } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
-          lines.push('; Cancel the previous tool length offset');
-          lines.push('G49');
-          lines.push('; Pause for 1 second');
-          lines.push('%wait 1');
-          lines.push('%wait');
-          lines.push('; Set tool length offset');
-          lines.push('G43.1 Z[posz - touch_plate_height]');
-        }
-        return lines.join('\n');
-      }
-
-      if (controller.type === TINYG) {
-        lines.push('; Probe the tool');
-        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-        if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
-          lines.push('; Set coordinate system offset');
-          lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
-        } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
-          lines.push('; Cancel the previous tool length offset');
-          lines.push('G49');
-          lines.push('; Pause for 1 second');
-          lines.push('%wait 1');
-          lines.push('%wait');
-          lines.push('; Set tool length offset');
-          lines.push('{tofz:[posz - touch_plate_height]}');
-        }
-        return lines.join('\n');
-      }
-
-      return lines.join('\n');
-    })();
-
     const handleClickCopyToolProbeCommands = (event) => {
-      copyToClipboard(toolProbeCommands);
+      copyToClipboard(toolProbeCommands.join('\n'));
       this.setState({ isToolProbeCommandsCopied: true });
 
       if (this.timer) {
@@ -777,26 +730,87 @@ class Tool extends PureComponent {
                     </div>
                   </div>
                 </div>
-                <div className="row no-gutters">
-                  <div className="col-xs-6" style={{ paddingRight: 5 }}>
-                    <div className="form-group">
-                      <label className="control-label">{i18n._('Touch Plate Height')}</label>
-                      <div className="input-group input-group-sm">
-                        <input
-                          type="number"
-                          className="form-control"
-                          value={touchPlateHeight}
-                          min={0}
-                          step={step}
-                          onChange={(event) => {
-                            const value = event.target.value;
-                            actions.setTouchPlateHeight(value);
-                          }}
-                        />
-                        <span className="input-group-addon">{displayUnits}</span>
-                      </div>
+                {canProbeTwice && (
+                  <div className="form-group">
+                    <label className="checkbox-inline">
+                      <input
+                        type="checkbox"
+                        checked={isProbedTwice}
+                        onChange={() => {
+                          actions.setMetricValues({
+                            toolProbeReleaseDistance: isProbedTwice ? 0 : DEFAULT_RELEASE_DISTANCE,
+                          });
+                        }}
+                      />
+                      {i18n._('Probe again slowly')}
+                    </label>
+                  </div>
+                )}
+                {canProbeTwice && isProbedTwice && (
+                  <div className="row no-gutters">
+                    <div className="col-xs-6" style={{ paddingRight: 5 }}>
+                      <SettingInput
+                        label={i18n._('Release Distance')}
+                        help={i18n._('How far the tool moves up between the two touches. The touch plate must be released at this distance.')}
+                        value={toolProbeReleaseDistance}
+                        units={units}
+                        min={0.05}
+                        onChange={(value) => actions.setMetricValues({ toolProbeReleaseDistance: value })}
+                      />
+                    </div>
+                    <div className="col-xs-6" style={{ paddingLeft: 5 }}>
+                      <SettingInput
+                        label={i18n._('Slow Feedrate')}
+                        value={toolProbeSlowFeedrate}
+                        units={units}
+                        isFeedrate
+                        min={1}
+                        onChange={(value) => actions.setMetricValues({ toolProbeSlowFeedrate: value })}
+                      />
                     </div>
                   </div>
+                )}
+                <div style={{ display: 'flex', columnGap: 8, alignItems: 'flex-end' }}>
+                  <div style={{ flex: 1 }}>
+                    <SettingInput
+                      label={i18n._('Touch Plate Height')}
+                      help={i18n._('How high the top of the touch plate at the tool probe position is above the zero point of your program. A negative value is below it.')}
+                      value={touchPlateHeight}
+                      units={units}
+                      onChange={(value) => actions.setMetricValues({ touchPlateHeight: value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-default"
+                      disabled={!canProbe}
+                      title={i18n._('Measure the touch plate height')}
+                      onClick={() => actions.openModal(MODAL_MEASURE_TOUCH_PLATE)}
+                    >
+                      {i18n._('Measure...')}
+                    </button>
+                  </div>
+                </div>
+                {touchPlateHeightMeasuredAt > 0 && (
+                  <p style={{ marginTop: -8 }}>
+                    <i>{i18n._('Measured: {{date}}', {
+                      date: moment(touchPlateHeightMeasuredAt).format('lll'),
+                      interpolation: { escapeValue: false },
+                    })}
+                    </i>
+                  </p>
+                )}
+                <div className="form-group">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-default"
+                    disabled={!canProbe}
+                    title={i18n._('Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.')}
+                    onClick={() => actions.openProbeRun({ operation: PROBE_OPERATION_TOOL })}
+                  >
+                    {i18n._('Measure Tool')}
+                  </button>
                 </div>
                 <div>
                   <div
@@ -833,7 +847,7 @@ class Tool extends PureComponent {
                       maxHeight: 150,
                     }}
                   >
-                    {toolProbeCommands}
+                    {toolProbeCommands.join('\n')}
                   </TextPreview>
                   )}
                   {!isReady && (

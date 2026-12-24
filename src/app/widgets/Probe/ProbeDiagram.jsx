@@ -13,8 +13,9 @@ const joinPoints = (points) => points.map(point => point.join(',')).join(' ');
 class ProbeDiagram extends PureComponent {
   static propTypes = {
     operation: PropTypes.string.isRequired,
-    profile: PropTypes.object.isRequired,
-    params: PropTypes.object.isRequired,
+    // None for an operation without a probe
+    profile: PropTypes.object,
+    params: PropTypes.object,
     units: PropTypes.string.isRequired,
     finishedTouches: PropTypes.number,
     // Whether the touch after the finished ones is going on
@@ -38,6 +39,9 @@ class ProbeDiagram extends PureComponent {
 
     if (name === 'workpiece') {
       return i18n._('Workpiece');
+    }
+    if (name === 'touchPlate') {
+      return i18n._('Touch plate');
     }
     if (name === 'plate' || name === 'sideDistance') {
       return lengthText;

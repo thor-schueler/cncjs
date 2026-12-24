@@ -14,6 +14,11 @@ export const PROBE_OPERATION_EDGE = 'edge';
 export const PROBE_OPERATION_CORNER = 'corner';
 export const PROBE_OPERATION_BORE = 'bore';
 
+// Operations of the Tool widget, as in the server's lib/probe/tool.js: they use the touch plate at the tool
+// probe position
+export const PROBE_OPERATION_TOOL = 'tool';
+export const PROBE_OPERATION_TOOL_SETTER = 'tool-setter';
+
 // Steps and measurements of a probe operation, as in the server's lib/probe/operations.js
 export const STEP_PROBE = 'probe';
 export const STEP_MOVE_BY = 'moveBy';
@@ -21,8 +26,12 @@ export const STEP_MOVE_TO = 'moveTo';
 export const STEP_MOVE_TO_MIDDLE = 'moveToMiddle';
 export const STEP_PAUSE = 'pause';
 export const STEP_SET_WORK_POSITION = 'setWorkPosition';
+export const STEP_MOVE_TO_MACHINE_POSITION = 'moveToMachinePosition';
+export const STEP_CANCEL_TOOL_OFFSET = 'cancelToolOffset';
+export const STEP_SET_TOOL_OFFSET = 'setToolOffset';
 
 export const MEASUREMENT_DIAMETER = 'diameter';
+export const MEASUREMENT_SETTER_HEIGHT = 'setterHeight';
 
 // Status of a probe run, as in the server's controllers/utils/probe-sequence.js
 export const PROBE_STATUS_IDLE = 'idle';

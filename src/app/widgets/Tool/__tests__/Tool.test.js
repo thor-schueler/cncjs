@@ -8,6 +8,7 @@ jest.mock('app/components/Tooltip', () => ({ Tooltip: 'Tooltip' }));
 jest.mock('app/lib/i18n', () => ({ _: text => text }));
 jest.mock('../images/pin.svg', () => 'pin.svg', { virtual: true });
 jest.mock('../index.styl', () => ({}));
+jest.mock('../SettingInput', () => 'SettingInput');
 
 const createProps = (toolProbeCustomCommands) => ({
   state: { toolConfig: { toolProbeCustomCommands } },

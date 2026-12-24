@@ -39,6 +39,8 @@ import {
   MODAL_PREVIEW,
   PROBE_MODE_MANUAL,
   PROBE_MODE_WIZARD,
+  PROBE_OPERATION_TOOL,
+  PROBE_OPERATION_TOOL_SETTER,
   PROBE_STATUS_FAILED,
   PROBE_STATUS_IDLE,
   PROBE_STATUS_RUNNING,
@@ -532,6 +534,9 @@ class ProbeWidget extends PureComponent {
       }
       if (status === PROBE_STATUS_SUCCEEDED || status === PROBE_STATUS_IDLE) {
         return null;
+      }
+      if ([PROBE_OPERATION_TOOL, PROBE_OPERATION_TOOL_SETTER].includes(get(run, 'request.operation'))) {
+        return null; // the Tool widget has started it and shows how it ended
       }
       // This run was not shown in the dialog, e.g. because another client has started it
       return (

@@ -79,15 +79,17 @@ class ProbeDialog extends PureComponent {
   };
 
   /**
-   * @brief Counts the finished touches: a touch has a fast and a slow pass.
+   * @brief Counts the finished touches. The position of a touch comes from its last pass, the slow one.
    * @param plan - what the run does
    * @return { finishedTouches, touches }
    */
   getTouchCount({ steps }) {
     const { run } = this.props;
+    const passes = steps.filter(({ type }) => type === STEP_PROBE);
+    const isLastPass = ({ contact }) => Boolean(contact);
     return {
-      finishedTouches: Math.floor((run.contacts || []).length / 2),
-      touches: steps.filter(({ type }) => type === STEP_PROBE).length / 2
+      finishedTouches: passes.slice(0, (run.contacts || []).length).filter(isLastPass).length,
+      touches: passes.filter(isLastPass).length
     };
   }
 
@@ -219,12 +221,14 @@ class ProbeDialog extends PureComponent {
     const { request, run, units } = this.props;
     const { operation, params } = request;
     const { profile } = plan;
+    // Manual lines have no operation to show
+    const hasDiagram = Boolean(getOperationName(operation));
     const isBeforeRun = (run.status === PROBE_STATUS_IDLE);
     const hasSteps = (plan.steps.length > 0);
 
     return (
       <div className={styles.plan}>
-        {profile && (
+        {hasDiagram && (
           <div className={styles.planDiagram}>
             <ProbeDiagram
               operation={operation}
@@ -238,7 +242,7 @@ class ProbeDialog extends PureComponent {
           </div>
         )}
         <div className={styles.planSteps}>
-          {isBeforeRun && profile && (
+          {isBeforeRun && hasDiagram && (
             <div>
               <p><strong>{getStartInstruction(operation, params)}</strong></p>
               {getWarnings(operation, profile).map(warning => (
@@ -293,7 +297,7 @@ class ProbeDialog extends PureComponent {
     return (
       <Modal
         disableOverlay
-        size={plan && plan.profile ? 'md' : 'sm'}
+        size={plan && operationName ? 'md' : 'sm'}
         showCloseButton={!isBusy}
         onClose={isBusy ? undefined : onClose}
       >

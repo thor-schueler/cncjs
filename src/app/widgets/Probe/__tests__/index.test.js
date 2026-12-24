@@ -137,6 +137,16 @@ test.each(['failed', 'stopped'])('forgets a %s run once the user has dismissed i
   expect(widget.renderRun()).toBeNull();
 });
 
+test('leaves the end of a run of the Tool widget to that widget, but can stop it', () => {
+  const widget = createWidget();
+  const request = { operation: 'tool' };
+
+  widget.controllerEvents['probe:state']({ status: 'running', request });
+  expect(widget.renderRun()).not.toBeNull();
+  widget.controllerEvents['probe:state']({ status: 'failed', message: 'The probe did not touch.', request });
+  expect(widget.renderRun()).toBeNull();
+});
+
 test('does not forget a run that is going on', () => {
   const widget = createWidget();
 

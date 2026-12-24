@@ -1,6 +1,7 @@
 /* eslint-env jest */
 import { validateProbeProfile } from '../../../../server/lib/probe/profiles';
 import { getMeasurementResults, planProbeOperation } from '../../../../server/lib/probe/operations';
+import { planToolMeasurement, planToolSetterMeasurement } from '../../../../server/lib/probe/tool';
 import { parseLength } from '../LengthInput';
 import { createProbeDiagram } from '../diagramShapes';
 import {
@@ -105,6 +106,57 @@ test('describes the results, with the new position and the difference to the exp
     { name: 'Diameter', value: '19.900 mm', note: '−0.100 mm' }
   ]);
   expect(getResultRows(createRun({ axes: 'x', diameter: 20, isMeasureOnly: true }), 'mm')[0].note).toBe('');
+});
+
+describe('operations of the Tool widget', () => {
+  const settings = {
+    toolChangeZ: -5,
+    toolProbeX: 60,
+    toolProbeY: 50,
+    toolProbeZ: -20,
+    toolProbeCommand: 'G38.2',
+    toolProbeDistance: 50,
+    toolProbeFeedrate: 100,
+    toolProbeReleaseDistance: 1,
+    toolProbeSlowFeedrate: 10,
+    touchPlateHeight: -3
+  };
+
+  test('describes every step of a tool measurement', () => {
+    const { steps } = planToolMeasurement(settings, true);
+
+    expect(steps.map(step => getStepDescription(step, { units: 'mm', wcs: 'G54' }))).toEqual([
+      'Move to machine position Z−5',
+      'Move to machine position X60 Y50',
+      'Move to machine position Z−20',
+      'Cancel the tool length offset',
+      'Probe Z− up to 50 mm, at 100 mm/min',
+      'Move Z+ by 1 mm',
+      'Wait 0.5 s',
+      'Probe Z− again slowly, at 10 mm/min',
+      'Set the tool length offset: measured position = Z−3',
+      'Move to machine position Z−5'
+    ]);
+  });
+
+  test('shows the measured height of the touch plate', () => {
+    const request = { operation: 'tool-setter', params: { workPosition: 2 } };
+    const { steps, measurements } = planToolSetterMeasurement(createProfile('3d-probe'), request.params, settings);
+    const results = getMeasurementResults(measurements, { z1: -40, z2: -47.5 });
+
+    expect(getResultRows({ request, results, steps, wcs: 'G54' }, 'mm')).toEqual([
+      { name: 'Touch Plate Height', value: '−5.500 mm', note: 'saved' }
+    ]);
+  });
+
+  test('has one arrow per touch', () => {
+    const countArrows = (operation, profile, params) => (
+      createProbeDiagram(operation, profile, params).filter(({ type }) => type === 'arrow').length
+    );
+
+    expect(countArrows('tool', null)).toBe(1);
+    expect(countArrows('tool-setter', createProfile('touch-plate'), { workPosition: 0 })).toBe(2);
+  });
 });
 
 describe('diagram', () => {

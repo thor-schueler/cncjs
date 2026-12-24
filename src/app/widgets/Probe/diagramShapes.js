@@ -3,7 +3,7 @@
 //
 // createProbeDiagram() returns shapes in a box of 240 x 180, and ProbeDiagram.jsx draws them. Sides,
 // corners and bores are seen from above, with the back of the machine at the top (Y+ is up). A Z surface
-// is seen from the front.
+// and the touch plate for the tools are seen from the front.
 //
 // Shapes:
 // - { type: 'rect', role, x, y, width, height }
@@ -20,6 +20,8 @@ import {
   PROBE_OPERATION_BORE,
   PROBE_OPERATION_CORNER,
   PROBE_OPERATION_EDGE,
+  PROBE_OPERATION_TOOL,
+  PROBE_OPERATION_TOOL_SETTER,
   PROBE_OPERATION_Z
 } from './constants';
 import { getProbeDirections } from './wizardHelpers';
@@ -151,6 +153,62 @@ const drawZ = (profile, params) => {
     ...(params.isMeasureOnly ? [] : [line('work-position', [[22, zeroY], [218, zeroY]])]),
     ...(zeroSide ? drawWorkPosition(params, { Z: 0 }, 200, zeroY - 4, 'end') : []),
     ...drawWorkPosition(params, { Z: params.workPosition }, 26, surfaceY - 5)
+  ];
+};
+
+// The machine table, with the touch plate for the tools on it, seen from the front
+const TABLE_Y = 164;
+const SETTER = { x: 164, y: 134, width: 44, height: 30 };
+
+const drawTable = () => line('table', [[10, TABLE_Y], [230, TABLE_Y]]);
+const drawSetter = () => rect('plate', SETTER.x, SETTER.y, SETTER.width, SETTER.height);
+
+const drawTool = () => {
+  const x = SETTER.x + (SETTER.width / 2);
+
+  return [
+    drawTable(),
+    rect('workpiece', 24, 112, 104, TABLE_Y - 112),
+    text(76, 142, { name: 'workpiece' }),
+    drawSetter(),
+    text(230, TABLE_Y + 13, { name: 'touchPlate' }, { anchor: 'end' }),
+    line('move', [[76, 40], [x - 18, 40]]),
+    rect('tool', x - 7, 26, 14, 44),
+    line('tool', [[x - 7, 70], [x, 80], [x + 7, 70]]),
+    arrow([x, 86], [x, SETTER.y - 2], 0)
+  ];
+};
+
+const drawToolSetter = (profile, params) => {
+  const surfaceY = 112;
+  const surfaceX = 76;
+  const setterX = SETTER.x + (SETTER.width / 2);
+  const isTouchPlate = (profile.kind === PROBE_KIND_TOUCH_PLATE);
+  const plateHeight = isTouchPlate ? 10 : 0;
+  const zeroSide = getZeroSide(-1, params.workPosition);
+  const zeroY = { '-1': 96, '0': surfaceY, '1': 152 }[zeroSide];
+
+  return [
+    drawTable(),
+    rect('workpiece', 24, surfaceY, 104, TABLE_Y - surfaceY),
+    text(surfaceX, 142, { name: 'workpiece' }),
+    ...(isTouchPlate ? [rect('plate', surfaceX - 16, surfaceY - plateHeight, 32, plateHeight)] : []),
+    drawSetter(),
+    text(230, TABLE_Y + 13, { name: 'touchPlate' }, { anchor: 'end' }),
+    line('move', [[surfaceX, 60], [surfaceX, 40], [setterX, 40], [setterX, 82]]),
+    ...(isTouchPlate ? [
+      rect('tool', surfaceX - 7, 24, 14, 32),
+      line('tool', [[surfaceX - 7, 56], [surfaceX, 64], [surfaceX + 7, 56]])
+    ] : [
+      rect('tool', surfaceX - 7, 24, 14, 28),
+      line('tool', [[surfaceX, 52], [surfaceX, 60]]),
+      circle('probe', surfaceX, 64, 4)
+    ]),
+    arrow([surfaceX, 72], [surfaceX, surfaceY - plateHeight - 2], 0),
+    arrow([setterX, 86], [setterX, SETTER.y - 2], 1),
+    // From the zero point to the top of the touch plate
+    line('work-position', [[14, zeroY], [226, zeroY]]),
+    text(14, zeroY - 5, { name: 'workPosition', values: { Z: 0 } }, { role: 'work-position', anchor: 'start' })
   ];
 };
 
@@ -308,15 +366,17 @@ const drawBore = (profile, params) => {
 /**
  * @brief Draws a probe operation.
  * @param operation - the operation
- * @param profile - the probe profile
- * @param params - the operation parameters
+ * @param profile - the probe profile; not used for the operation 'tool'
+ * @param params - the operation parameters; not used for the operation 'tool'
  * @return the shapes, the first one at the bottom
  */
 export const createProbeDiagram = (operation, profile, params) => ({
   [PROBE_OPERATION_Z]: drawZ,
   [PROBE_OPERATION_EDGE]: drawEdge,
   [PROBE_OPERATION_CORNER]: drawCorner,
-  [PROBE_OPERATION_BORE]: drawBore
+  [PROBE_OPERATION_BORE]: drawBore,
+  [PROBE_OPERATION_TOOL]: drawTool,
+  [PROBE_OPERATION_TOOL_SETTER]: drawToolSetter
 }[operation](profile, params));
 
 /**
