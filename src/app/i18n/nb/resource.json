@@ -805,5 +805,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Sonden til denne rutinen mangler eller er ikke satt opp for operasjonen. Velg en annen sonde.",
   "Choose a probe": "Velg en sonde",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "En rutine lagrer operasjonen med sonde, mål og forskyvninger. Hvis du endrer sonden senere, bruker rutinen de nye verdiene.",
-  "Delete this routine?": "Slette denne rutinen?"
+  "Delete this routine?": "Slette denne rutinen?",
+  "Test the Probe": "Test sonden",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Berør sonden for hånd. Makroen fortsetter når sonden er fri igjen.",
+  "Touch the probe by hand and check that it triggers.": "Berør sonden for hånd og kontroller at den utløses.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Makroer som kjører denne rutinen (%probe), trenger det nye navnet hvis du endrer det."
 }

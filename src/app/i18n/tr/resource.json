@@ -805,5 +805,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Bu rutinin probu yok veya bu işlem için ayarlanmamış. Başka bir prob seçin.",
   "Choose a probe": "Bir prob seçin",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Rutin, işlemi probu, ölçüleri ve ofsetleriyle birlikte kaydeder. Probu daha sonra değiştirirseniz rutin yeni değerleri kullanır.",
-  "Delete this routine?": "Bu rutin silinsin mi?"
+  "Delete this routine?": "Bu rutin silinsin mi?",
+  "Test the Probe": "Probu test et",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Proba elinizle dokunun. Prob tekrar serbest kaldığında makro devam eder.",
+  "Touch the probe by hand and check that it triggers.": "Proba elinizle dokunun ve tetiklendiğini kontrol edin.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Adı değiştirirseniz bu rutini çalıştıran makrolarda (%probe) da yeni ad kullanılmalıdır."
 }

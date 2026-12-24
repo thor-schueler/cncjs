@@ -805,5 +805,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "De peiler van deze routine ontbreekt of is niet ingesteld voor de bewerking. Kies een andere peiler.",
   "Choose a probe": "Kies een peiler",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Een routine slaat de bewerking op met peiler, maten en verschuivingen. Als u de peiler later wijzigt, gebruikt de routine de nieuwe waarden.",
-  "Delete this routine?": "Deze routine verwijderen?"
+  "Delete this routine?": "Deze routine verwijderen?",
+  "Test the Probe": "Peiler testen",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Raak de peiler met de hand aan. De macro gaat verder zodra de peiler weer vrij is.",
+  "Touch the probe by hand and check that it triggers.": "Raak de peiler met de hand aan en controleer of hij reageert.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Macro's die deze routine uitvoeren (%probe) hebben de nieuwe naam nodig als u die wijzigt."
 }

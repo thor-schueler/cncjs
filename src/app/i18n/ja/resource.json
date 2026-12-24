@@ -804,5 +804,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "このルーチンのプローブが存在しないか、この操作用に設定されていません。別のプローブを選択してください。",
   "Choose a probe": "プローブを選択",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "ルーチンは、操作とそのプローブ、寸法、オフセットを保存します。後でプローブを変更すると、ルーチンは新しい値を使用します。",
-  "Delete this routine?": "このルーチンを削除しますか？"
+  "Delete this routine?": "このルーチンを削除しますか？",
+  "Test the Probe": "プローブをテスト",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "プローブに手で触れてください。プローブが離れると、マクロが続行します。",
+  "Touch the probe by hand and check that it triggers.": "プローブに手で触れて、反応することを確認してください。",
+  "Macros that run this routine (%probe) need the new name if you change it.": "名前を変更する場合、このルーチンを実行するマクロ (%probe) も新しい名前にする必要があります。"
 }

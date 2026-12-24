@@ -805,5 +805,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "A rutin tapintója hiányzik, vagy nincs beállítva ehhez a művelethez. Válasszon másik tapintót.",
   "Choose a probe": "Válasszon tapintót",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "A rutin a műveletet a tapintóval, a méretekkel és az eltolásokkal együtt menti. Ha később módosítja a tapintót, a rutin az új értékeket használja.",
-  "Delete this routine?": "Törli ezt a rutint?"
+  "Delete this routine?": "Törli ezt a rutint?",
+  "Test the Probe": "Tapintó tesztelése",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Érintse meg a tapintót kézzel. A makró folytatódik, amint a tapintó ismét szabad.",
+  "Touch the probe by hand and check that it triggers.": "Érintse meg a tapintót kézzel, és ellenőrizze, hogy jelez-e.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Ha módosítja a nevet, a rutint futtató makrókban (%probe) is az új nevet kell megadni."
 }

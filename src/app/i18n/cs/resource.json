@@ -807,5 +807,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Sonda této rutiny chybí nebo není pro tuto operaci nastavena. Vyberte jinou sondu.",
   "Choose a probe": "Vyberte sondu",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Rutina ukládá operaci s její sondou, rozměry a posunutími. Pokud sondu později změníte, rutina použije nové hodnoty.",
-  "Delete this routine?": "Smazat tuto rutinu?"
+  "Delete this routine?": "Smazat tuto rutinu?",
+  "Test the Probe": "Otestovat sondu",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Dotkněte se sondy rukou. Makro pokračuje, jakmile je sonda znovu volná.",
+  "Touch the probe by hand and check that it triggers.": "Dotkněte se sondy rukou a zkontrolujte, že sepne.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Pokud název změníte, makra, která tuto rutinu spouštějí (%probe), potřebují nový název."
 }

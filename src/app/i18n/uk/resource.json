@@ -807,5 +807,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Зонд цієї програми вимірювання відсутній або не налаштований для операції. Виберіть інший зонд.",
   "Choose a probe": "Виберіть зонд",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Програма вимірювання зберігає операцію разом із зондом, розмірами та зміщеннями. Якщо пізніше змінити зонд, вона використовуватиме нові значення.",
-  "Delete this routine?": "Видалити цю програму вимірювання?"
+  "Delete this routine?": "Видалити цю програму вимірювання?",
+  "Test the Probe": "Перевірка зонда",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Торкніться зонда рукою. Макрос продовжиться, щойно зонд знову звільниться.",
+  "Touch the probe by hand and check that it triggers.": "Торкніться зонда рукою і переконайтеся, що він спрацьовує.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Якщо змінити назву, її потрібно змінити і в макросах, які запускають цю програму вимірювання (%probe)."
 }

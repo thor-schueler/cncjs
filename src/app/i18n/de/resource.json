@@ -805,5 +805,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Der Antaster dieser Routine fehlt oder ist nicht für den Vorgang eingerichtet. Wählen Sie einen anderen Antaster.",
   "Choose a probe": "Antaster wählen",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Eine Routine speichert den Vorgang mit Antaster, Maßen und Abständen. Wenn Sie den Antaster später ändern, verwendet die Routine die neuen Werte.",
-  "Delete this routine?": "Diese Routine löschen?"
+  "Delete this routine?": "Diese Routine löschen?",
+  "Test the Probe": "Antaster testen",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Berühren Sie den Antaster von Hand. Das Makro läuft weiter, sobald der Antaster wieder frei ist.",
+  "Touch the probe by hand and check that it triggers.": "Berühren Sie den Antaster von Hand und prüfen Sie, ob er auslöst.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Makros, die diese Routine ausführen (%probe), brauchen den neuen Namen, wenn Sie ihn ändern."
 }

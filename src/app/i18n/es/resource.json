@@ -806,5 +806,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "La sonda de esta rutina no existe o no está configurada para la operación. Elija otra sonda.",
   "Choose a probe": "Elegir una sonda",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Una rutina guarda la operación con su sonda, sus medidas y sus desplazamientos. Si cambia la sonda más tarde, la rutina usa los nuevos valores.",
-  "Delete this routine?": "¿Eliminar esta rutina?"
+  "Delete this routine?": "¿Eliminar esta rutina?",
+  "Test the Probe": "Probar la sonda",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Toque la sonda con la mano. La macro continúa cuando la sonda vuelve a quedar libre.",
+  "Touch the probe by hand and check that it triggers.": "Toque la sonda con la mano y compruebe que se activa.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Si cambia el nombre, las macros que ejecutan esta rutina (%probe) necesitan el nuevo."
 }

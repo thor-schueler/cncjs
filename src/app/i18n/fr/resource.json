@@ -806,5 +806,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Le palpeur de cette routine est introuvable ou n'est pas configuré pour l'opération. Choisissez un autre palpeur.",
   "Choose a probe": "Choisir un palpeur",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Une routine enregistre l'opération avec son palpeur, ses dimensions et ses décalages. Si vous modifiez le palpeur plus tard, la routine utilise les nouvelles valeurs.",
-  "Delete this routine?": "Supprimer cette routine ?"
+  "Delete this routine?": "Supprimer cette routine ?",
+  "Test the Probe": "Tester le palpeur",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Touchez le palpeur à la main. La macro continue dès que le palpeur est de nouveau libre.",
+  "Touch the probe by hand and check that it triggers.": "Touchez le palpeur à la main et vérifiez qu'il se déclenche.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Si vous changez le nom, les macros qui exécutent cette routine (%probe) doivent utiliser le nouveau."
 }

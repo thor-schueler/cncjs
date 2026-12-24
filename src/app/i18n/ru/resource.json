@@ -807,5 +807,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Щуп этой программы измерения отсутствует или не настроен для операции. Выберите другой щуп.",
   "Choose a probe": "Выберите щуп",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Программа измерения сохраняет операцию вместе со щупом, размерами и смещениями. Если позже изменить щуп, она будет использовать новые значения.",
-  "Delete this routine?": "Удалить эту программу измерения?"
+  "Delete this routine?": "Удалить эту программу измерения?",
+  "Test the Probe": "Проверка щупа",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Коснитесь щупа рукой. Макрос продолжится, как только щуп снова освободится.",
+  "Touch the probe by hand and check that it triggers.": "Коснитесь щупа рукой и убедитесь, что он срабатывает.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Если изменить название, его нужно изменить и в макросах, которые запускают эту программу измерения (%probe)."
 }

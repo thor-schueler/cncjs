@@ -804,5 +804,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "此例程的探针不存在，或未设置用于该操作。请选择其他探针。",
   "Choose a probe": "选择探针",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "例程会保存操作及其探针、尺寸和偏移。如果以后更改探针，例程将使用新的值。",
-  "Delete this routine?": "要删除此例程吗？"
+  "Delete this routine?": "要删除此例程吗？",
+  "Test the Probe": "测试探针",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "请用手触碰探针。探针松开后，宏将继续运行。",
+  "Touch the probe by hand and check that it triggers.": "请用手触碰探针，并确认其能够触发。",
+  "Macros that run this routine (%probe) need the new name if you change it.": "如果更改名称，运行此例程的宏 (%probe) 也需要使用新名称。"
 }

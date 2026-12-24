@@ -805,5 +805,9 @@
   "The probe of this routine is missing or not set up for the operation. Choose another probe.": "The probe of this routine is missing or not set up for the operation. Choose another probe.",
   "Choose a probe": "Choose a probe",
   "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.",
-  "Delete this routine?": "Delete this routine?"
+  "Delete this routine?": "Delete this routine?",
+  "Test the Probe": "Test the Probe",
+  "Touch the probe by hand. The macro continues once the probe is free again.": "Touch the probe by hand. The macro continues once the probe is free again.",
+  "Touch the probe by hand and check that it triggers.": "Touch the probe by hand and check that it triggers.",
+  "Macros that run this routine (%probe) need the new name if you change it.": "Macros that run this routine (%probe) need the new name if you change it."
 }
