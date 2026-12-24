@@ -1,3 +1,4 @@
+import omit from 'lodash/omit';
 import i18n from 'app/lib/i18n';
 import {
   MEASUREMENT_DIAMETER,
@@ -199,6 +200,25 @@ export const getOperationParams = (operation, profile, params, isMeasureOnly = f
   }
 
   return keys.reduce((acc, key) => ({ ...acc, [key]: params[key] }), { ...workPositions, isMeasureOnly });
+};
+
+/**
+ * @brief Converts the parameters of a saved routine to those of the wizard, the reverse of getOperationParams().
+ * @param routine - the routine: { operation, params, ... }
+ * @return the wizard's parameters that the routine sets
+ */
+export const getRoutineParams = ({ operation, params }) => {
+  const otherParams = omit(params, ['isMeasureOnly', 'workPosition', 'workPositionX', 'workPositionY']);
+  if (operation === PROBE_OPERATION_BORE) {
+    // The position of the center, not an offset
+    return { ...otherParams, workPositionX: params.workPositionX ?? 0, workPositionY: params.workPositionY ?? 0 };
+  }
+
+  const directions = getProbeDirections(operation, params);
+  return Object.keys(directions).reduce((acc, axis) => {
+    const suffix = (operation === PROBE_OPERATION_CORNER) ? axis : '';
+    return { ...acc, [`zeroOffset${suffix}`]: (-directions[axis] * (params[`workPosition${suffix}`] ?? 0)) + 0 };
+  }, otherParams);
 };
 
 /**

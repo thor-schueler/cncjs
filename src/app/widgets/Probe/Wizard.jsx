@@ -1,5 +1,7 @@
 import classNames from 'classnames';
 import get from 'lodash/get';
+import isEqual from 'lodash/isEqual';
+import omit from 'lodash/omit';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import api from 'app/api';
@@ -8,6 +10,7 @@ import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
 import {
   MODAL_EDIT_PROFILE,
+  MODAL_EDIT_ROUTINE,
   MODAL_NONE,
   PROBE_KIND_TOUCH_PLATE,
   PROBE_OPERATION_BORE,
@@ -15,6 +18,7 @@ import {
   PROBE_OPERATION_Z
 } from './constants';
 import EditProfile from './EditProfile';
+import EditRoutine from './EditRoutine';
 import LengthInput from './LengthInput';
 import ProbeDiagram from './ProbeDiagram';
 import {
@@ -23,6 +27,7 @@ import {
   getCornerName,
   getOperationName,
   getOperationParams,
+  getRoutineParams,
   getSideDistanceHelp,
   getSideName,
   getWorkPositionFields,
@@ -38,6 +43,9 @@ const CORNERS = ['back-left', 'back-right', 'front-left', 'front-right'];
 
 // The work coordinate systems Grbl can set
 const GRBL_WCS = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'];
+
+// Whether a request does what the saved routine does
+const isSameRequest = (request, routine) => isEqual(request, omit(routine, ['id', 'name']));
 
 const getErrorMessage = (res) => get(res, 'body.msg') || i18n._('An unexpected error has occurred.');
 
@@ -59,6 +67,9 @@ class Wizard extends PureComponent {
 
   state = {
     profiles: null, // null until they are loaded
+    routines: [],
+    // The selected routine; empty for none. Not saved, like targetWCS.
+    routineId: '',
     profileId: this.props.config.get('wizard.profileId', ''),
     operation: this.props.config.get('wizard.operation', PROBE_OPERATION_Z),
     params: {
@@ -74,6 +85,8 @@ class Wizard extends PureComponent {
     isProbeTested: false,
     modal: MODAL_NONE,
     editedProfile: null,
+    // The routine to rename or delete, or null for a new one
+    editedRoutine: null,
     error: ''
   };
 
@@ -115,12 +128,12 @@ class Wizard extends PureComponent {
 
   loadProfiles = async () => {
     try {
-      const res = await api.probeProfiles.fetch();
+      const [profiles, routines] = await Promise.all([api.probeProfiles.fetch(), api.probeRoutines.fetch()]);
       if (!this.isUnmounted) {
-        this.setState({ profiles: res.body.records, error: '' });
+        this.setState({ profiles: profiles.body.records, routines: routines.body.records, error: '' });
       }
     } catch (res) {
-      log.error('Failed to load the probe profiles');
+      log.error('Failed to load the probe profiles and routines');
       if (!this.isUnmounted) {
         this.setState({ profiles: [], error: getErrorMessage(res) });
       }
@@ -159,6 +172,82 @@ class Wizard extends PureComponent {
     this.setState({ modal: MODAL_NONE });
   };
 
+  /**
+   * @brief Fills the wizard with the values of a routine.
+   * @param routineId - the ID of the routine; empty for none, which keeps the values
+   */
+  selectRoutine = (routineId) => {
+    const { profiles, routines } = this.state;
+    const routine = routines.find(({ id }) => id === routineId);
+    if (!routine) {
+      // A forgotten work coordinate system would overwrite the offset of another job
+      this.setState({ routineId: '', targetWCS: '' });
+      return;
+    }
+
+    const { operation, profileId, params, wcs = '' } = routine;
+    const profile = profiles.find(({ id }) => id === profileId);
+    const canUseProfile = Boolean(profile) && profile.operations.includes(operation);
+    this.setState((state) => ({
+      routineId,
+      operation,
+      // The user must choose another probe: a different one than expected could crash
+      profileId: canUseProfile ? profileId : '',
+      params: { ...state.params, ...getRoutineParams(routine) },
+      measureOnlyOperations: [
+        ...state.measureOnlyOperations.filter(item => item !== operation),
+        ...(params.isMeasureOnly ? [operation] : [])
+      ],
+      targetWCS: wcs,
+      isProbeTested: false
+    }));
+  };
+
+  /**
+   * @brief Saves a routine: a new one, or changes to an existing one.
+   * @param routine - { id, name, operation, profileId, params, wcs }, without an ID for a new one
+   */
+  saveRoutine = async ({ id, ...data }) => {
+    let res;
+    try {
+      res = id
+        ? await api.probeRoutines.update(id, data)
+        : await api.probeRoutines.create(data);
+    } catch (errorResponse) {
+      throw getErrorMessage(errorResponse);
+    }
+    await this.loadProfiles();
+    this.setState({
+      routineId: res.body.id,
+      // Until the user selects a probe, the first one is used without being selected
+      ...(!id && { profileId: data.profileId }),
+      modal: MODAL_NONE
+    });
+  };
+
+  deleteRoutine = async ({ id }) => {
+    try {
+      await api.probeRoutines.delete(id);
+    } catch (errorResponse) {
+      throw getErrorMessage(errorResponse);
+    }
+    await this.loadProfiles();
+    this.selectRoutine('');
+    this.setState({ modal: MODAL_NONE });
+  };
+
+  saveRoutineChanges = async (routine) => {
+    try {
+      await this.saveRoutine(routine);
+    } catch (message) {
+      this.setState({ error: message });
+    }
+  };
+
+  openRoutine = (routine) => {
+    this.setState({ modal: MODAL_EDIT_ROUTINE, editedRoutine: routine });
+  };
+
   setParam = (key, value) => {
     this.setState(({ params }) => ({ params: { ...params, [key]: value } }));
   };
@@ -173,11 +262,20 @@ class Wizard extends PureComponent {
 
   /**
    * @brief Gets the profile to use: the selected one, or the first one if it no longer exists.
-   * @return the profile, or null without profiles
+   * @return the profile, or null without profiles and if the user must choose one for the selected routine
    */
   getProfile() {
     const { profiles, profileId } = this.state;
-    return (profiles || []).find(({ id }) => id === profileId) || get(profiles, 0, null);
+    return (profiles || []).find(({ id }) => id === profileId) || (this.getRoutine() ? null : get(profiles, 0, null));
+  }
+
+  /**
+   * @brief Gets the selected routine.
+   * @return the routine; undefined without one, or if it no longer exists
+   */
+  getRoutine() {
+    const { routines, routineId } = this.state;
+    return routines.find(({ id }) => id === routineId);
   }
 
   /**
@@ -200,6 +298,67 @@ class Wizard extends PureComponent {
           onChange={(value) => this.setParam(key, value)}
           {...options}
         />
+      </div>
+    );
+  }
+
+  /**
+   * @brief Renders the list of saved routines.
+   * @param request - the request the current values stand for, or null if they are not valid
+   * @return the element
+   */
+  renderRoutines(request) {
+    const { routines } = this.state;
+    const routine = this.getRoutine();
+    const isChanged = routine && request && !isSameRequest(request, routine);
+
+    return (
+      <div className="form-group">
+        <label className="control-label">{i18n._('Routine')}</label>
+        <div className={styles.profile}>
+          <select
+            className="form-control input-sm"
+            aria-label={i18n._('Routine')}
+            value={routine ? routine.id : ''}
+            onChange={(event) => this.selectRoutine(event.target.value)}
+          >
+            <option value="">{i18n._('No routine')}</option>
+            {routines.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          {routine && (
+            <button
+              type="button"
+              className="btn btn-sm btn-default"
+              aria-label={i18n._('Edit Routine')}
+              title={i18n._('Edit Routine')}
+              onClick={() => this.openRoutine(routine)}
+            >
+              <i aria-hidden="true" className="fa fa-edit" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-default"
+            aria-label={i18n._('Save as New Routine')}
+            title={i18n._('Save as New Routine')}
+            disabled={!request}
+            onClick={() => this.openRoutine(null)}
+          >
+            <i aria-hidden="true" className="fa fa-plus" />
+          </button>
+        </div>
+        {isChanged && (
+          <div className={styles.routineChanged} role="status">
+            {i18n._('The settings differ from the saved routine.')}
+            <button
+              type="button"
+              className="btn btn-xs btn-default"
+              onClick={() => this.saveRoutineChanges({ ...request, id: routine.id, name: routine.name })}
+            >
+              {i18n._('Save Changes')}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -342,7 +501,7 @@ class Wizard extends PureComponent {
             <input type="checkbox" checked={!isMeasureOnly} onChange={() => this.toggleMeasureOnly(operation)} />
             {i18n._('Set the work position')}
           </label>
-          {!isMeasureOnly && canSelectWCS && (
+          {!isMeasureOnly && (canSelectWCS || targetWCS) && (
             <select
               className={classNames('form-control', 'input-sm', styles.wcs)}
               aria-label={i18n._('Work Coordinate System')}
@@ -350,7 +509,7 @@ class Wizard extends PureComponent {
               onChange={(event) => this.setState({ targetWCS: event.target.value })}
             >
               <option value="">{i18n._('{{wcs}} (active)', { wcs })}</option>
-              {GRBL_WCS.filter(item => item !== wcs).map(item => <option key={item} value={item}>{item}</option>)}
+              {GRBL_WCS.filter(item => item !== wcs || item === targetWCS).map(item => <option key={item} value={item}>{item}</option>)}
             </select>
           )}
         </div>
@@ -369,8 +528,11 @@ class Wizard extends PureComponent {
   }
 
   render() {
-    const { units, canClick, canSelectWCS, isProbeActive, onSelect } = this.props;
-    const { profiles, params, measureOnlyOperations, targetWCS, isProbeTested, modal, editedProfile, error } = this.state;
+    const { units, canClick, isProbeActive, onSelect } = this.props;
+    const {
+      profiles, routines, params, measureOnlyOperations, targetWCS, isProbeTested, modal, editedProfile,
+      editedRoutine, error
+    } = this.state;
     const profile = this.getProfile();
     const operation = profile && this.getOperation(profile);
     const isMeasureOnly = measureOnlyOperations.includes(operation);
@@ -379,8 +541,11 @@ class Wizard extends PureComponent {
       operation,
       profileId: profile.id,
       params: operationParams,
-      ...(canSelectWCS && !isMeasureOnly && targetWCS && { wcs: targetWCS })
+      // Other controllers than Grbl refuse a work coordinate system that is not the active one
+      ...(!isMeasureOnly && targetWCS && { wcs: targetWCS })
     };
+    const routine = this.getRoutine();
+    const needsProfile = !profile && Boolean(routine) && get(profiles, 'length', 0) > 0;
     // Only Grbl reports the probe input
     const needsTest = profile && profile.isTestRequired && (isProbeActive !== null) && !isProbeTested;
 
@@ -395,17 +560,32 @@ class Wizard extends PureComponent {
             onClose={this.closeModal}
           />
         )}
+        {modal === MODAL_EDIT_ROUTINE && (
+          <EditRoutine
+            routine={editedRoutine || { ...request, name: '' }}
+            onSave={this.saveRoutine}
+            onDelete={this.deleteRoutine}
+            onClose={this.closeModal}
+          />
+        )}
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
+        {(profile || routines.length > 0) && this.renderRoutines(request)}
+        {needsProfile && (
+          <div className="alert alert-warning" role="alert">
+            {i18n._('The probe of this routine is missing or not set up for the operation. Choose another probe.')}
+          </div>
+        )}
         <div className="form-group">
           <label className="control-label">{i18n._('Probe')}</label>
           <div className={styles.profile}>
-            {profile && (
+            {(profile || needsProfile) && (
               <select
                 className="form-control input-sm"
                 aria-label={i18n._('Probe')}
-                value={profile.id}
+                value={profile ? profile.id : ''}
                 onChange={(event) => this.setState({ profileId: event.target.value, isProbeTested: false })}
               >
+                {needsProfile && <option value="">{i18n._('Choose a probe')}</option>}
                 {profiles.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
               </select>
             )}
@@ -429,7 +609,7 @@ class Wizard extends PureComponent {
               onClick={() => this.openProfile(null)}
             >
               <i aria-hidden="true" className="fa fa-plus" />
-              {!profile && <span> {i18n._('New Probe')}</span>}
+              {!profile && !needsProfile && <span> {i18n._('New Probe')}</span>}
             </button>
           </div>
         </div>
@@ -456,7 +636,8 @@ class Wizard extends PureComponent {
               className="btn btn-sm btn-default"
               disabled={!canClick || !request || needsTest}
               title={needsTest ? i18n._('Touch the probe by hand to test it') : undefined}
-              onClick={() => onSelect(request)}
+              // The dialog shows the name of the routine
+              onClick={() => onSelect(routine && isSameRequest(request, routine) ? { ...request, routineName: routine.name } : request)}
             >
               {i18n._('Probe')}
             </button>

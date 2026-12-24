@@ -293,6 +293,7 @@ class ProbeDialog extends PureComponent {
     // The run has no steps yet while the server has not answered
     const plan = (run.steps && run) || preview;
     const operationName = getOperationName(request.operation);
+    const title = request.routineName || operationName;
 
     return (
       <Modal
@@ -303,7 +304,7 @@ class ProbeDialog extends PureComponent {
       >
         <Modal.Header>
           <Modal.Title>
-            {operationName ? `${i18n._('Probe')}: ${operationName}` : i18n._('Probe')}
+            {title ? `${i18n._('Probe')}: ${title}` : i18n._('Probe')}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body>

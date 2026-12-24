@@ -44,9 +44,11 @@ export const PROBE_STATUS_STOPPED = 'stopped';
 export const {
   MODAL_NONE,
   MODAL_PREVIEW,
-  MODAL_EDIT_PROFILE
+  MODAL_EDIT_PROFILE,
+  MODAL_EDIT_ROUTINE
 } = constants('widgets/Probe', [
   'MODAL_NONE',
   'MODAL_PREVIEW',
-  'MODAL_EDIT_PROFILE'
+  'MODAL_EDIT_PROFILE',
+  'MODAL_EDIT_ROUTINE'
 ]);

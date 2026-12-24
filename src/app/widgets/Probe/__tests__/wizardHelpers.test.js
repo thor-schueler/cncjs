@@ -10,6 +10,7 @@ import {
   createProfile,
   getOperationParams,
   getResultRows,
+  getRoutineParams,
   getStepDescription,
   getWorkPositionFields,
   getWorkPositions,
@@ -264,4 +265,23 @@ test('sends no request while an offset is not a number', () => {
   const profile = createProfile('3d-probe');
 
   expect(getOperationParams('corner', profile, { ...DEFAULT_PARAMS, zeroOffsetY: null })).toBeNull();
+});
+
+describe('getRoutineParams', () => {
+  const profile = createProfile('3d-probe');
+
+  test.each([
+    ['z', { zeroOffset: 2.5 }],
+    ['edge', { side: 'right', zeroOffset: -3 }],
+    ['corner', { corner: 'back-right', isInside: false, sideDistance: 12, zeroOffsetX: 4, zeroOffsetY: -5 }],
+    ['corner', { corner: 'front-left', isInside: true, pocketSize: 30, zeroOffsetX: 0, zeroOffsetY: 7 }],
+    ['bore', { axes: 'x', diameter: 15, workPositionX: 1, workPositionY: 2 }]
+  ])('restores the values of the wizard: %s %j', (operation, values) => {
+    const params = getOperationParams(operation, profile, { ...DEFAULT_PARAMS, ...values });
+
+    const restored = getRoutineParams({ operation, params });
+
+    expect(restored).toEqual(values);
+    expect(getOperationParams(operation, profile, { ...DEFAULT_PARAMS, ...restored })).toEqual(params);
+  });
 });
