@@ -13,6 +13,7 @@ const FeederPaused = ({
   title,
   message,
   promptId,
+  canContinue = true,
   onClose,
 }) => (
   <Modal
@@ -25,7 +26,8 @@ const FeederPaused = ({
         <h5>{title}</h5>
         {message &&
           <p>{message}</p>}
-        <p>{i18n._('Click the Continue button to resume execution.')}</p>
+        {canContinue &&
+          <p>{i18n._('Click the Continue button to resume execution.')}</p>}
       </ModalTemplate>
     </Modal.Body>
     <Modal.Footer>
@@ -41,16 +43,18 @@ const FeederPaused = ({
       >
         {i18n._('Stop')}
       </Button>
-      <Button
-        onClick={chainedFunction(
-          () => {
-            controller.command('feeder:start', { promptId });
-          },
-          onClose
-        )}
-      >
-        {i18n._('Continue')}
-      </Button>
+      {canContinue && (
+        <Button
+          onClick={chainedFunction(
+            () => {
+              controller.command('feeder:start', { promptId });
+            },
+            onClose
+          )}
+        >
+          {i18n._('Continue')}
+        </Button>
+      )}
     </Modal.Footer>
   </Modal>
 );
@@ -59,6 +63,8 @@ FeederPaused.propTypes = {
   title: PropTypes.string,
   message: PropTypes.string,
   promptId: PropTypes.string,
+  // False if something else than the button continues
+  canContinue: PropTypes.bool,
   onClose: PropTypes.func
 };
 

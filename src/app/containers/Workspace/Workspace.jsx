@@ -31,6 +31,7 @@ import {
 } from './constants';
 
 const WAIT = '%wait';
+const MACRO_PROBE = '%probe'; // see the server's controllers/utils/macro-probe.js
 
 const startWaiting = () => {
   // Adds the 'wait' class to <html>
@@ -184,6 +185,23 @@ class Workspace extends PureComponent {
             title: '%wait',
             message: msg,
           });
+          return;
+        }
+
+        if (data === MACRO_PROBE) {
+          // isTest: a macro waits until the user has tested the probe; without it, only for the machine to stop
+          const { isTest, hasProbeInput } = holdReason;
+          if (isTest) {
+            this.action.openModal(MODAL_FEEDER_PAUSED, {
+              title: i18n._('Test the Probe'),
+              message: hasProbeInput
+                ? i18n._('Touch the probe by hand. The macro continues once the probe is free again.')
+                : i18n._('Touch the probe by hand and check that it triggers.'),
+              canContinue: !hasProbeInput,
+            });
+          } else if (_.includes([MODAL_FEEDER_PAUSED, MODAL_FEEDER_WAIT], modal.name)) {
+            this.action.closeModal();
+          }
           return;
         }
 
@@ -486,6 +504,7 @@ class Workspace extends PureComponent {
               title={modal.params.title}
               message={modal.params.message}
               promptId={modal.params.promptId}
+              canContinue={modal.params.canContinue}
               onClose={this.action.closeModal}
             />
           )}

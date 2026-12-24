@@ -66,7 +66,9 @@ class EditRoutine extends PureComponent {
               }}
             />
           </div>
-          {!routine.id && (
+          {routine.id ? (
+            <p>{i18n._('Macros that run this routine (%probe) need the new name if you change it.')}</p>
+          ) : (
             <p>{i18n._('A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.')}</p>
           )}
         </Modal.Body>

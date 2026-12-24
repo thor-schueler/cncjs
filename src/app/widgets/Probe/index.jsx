@@ -211,6 +211,12 @@ class ProbeWidget extends PureComponent {
         }));
       },
       'probe:state': (run) => {
+        if (get(run, 'request.isMacro')) {
+          // Nobody has opened the dialog for this run. After a success, the macro goes on.
+          const isSucceeded = (run.status === PROBE_STATUS_SUCCEEDED);
+          this.setState({ run, dialogRequest: isSucceeded ? null : run.request });
+          return;
+        }
         this.setState({ run });
       },
       'workflow:state': (workflowState) => {

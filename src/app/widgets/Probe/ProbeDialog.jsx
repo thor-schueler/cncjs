@@ -310,7 +310,7 @@ class ProbeDialog extends PureComponent {
         <Modal.Body>
           {error && <div className="alert alert-danger" role="alert">{error}</div>}
           {!isBeforeRun && this.renderStatus(plan || { steps: [], lines: [] })}
-          {plan && this.renderPlan(plan)}
+          {plan && plan.lines.length > 0 && this.renderPlan(plan)}
         </Modal.Body>
         <Modal.Footer>
           {this.renderButtons()}
