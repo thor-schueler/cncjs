@@ -78,7 +78,13 @@ import {
   getProbeStartError,
 } from '../utils/probe-sequence';
 import { isRealtimeCommand } from '../utils/realtime';
-import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
+import {
+  createToolProbeLines,
+  findToolNumber,
+  getToolChangeMessage,
+  isToolMeasuredByPolicy,
+  isToolNumber,
+} from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import TinyGRunner from './TinyGRunner';
 import {
@@ -709,7 +715,7 @@ class TinyGController {
         const prb = _.get(r, 'r.prb') || _.get(r, 'prb');
         if (prb && prb.e !== 1) {
           this.probedPosition = null;
-          this.failProbeSequence('the probe did not touch.');
+          this.handleMissedContact();
         }
         if (prb && prb.e === 1) {
           log.debug('[autolevel] TinyG probe response received:', prb);
@@ -1993,6 +1999,28 @@ class TinyGController {
     }
 
     /**
+     * @brief Ends the running probe or tool-change sequence because a probe move has not touched anything:
+     *   there is no position to set. G38.3 and G38.5 report this without an error. Custom tool probe commands
+     *   may handle it themselves.
+     */
+    handleMissedContact() {
+      const reason = 'the probe did not touch.';
+      this.failProbeSequence(reason);
+
+      // At a prompt, a user can ask for the result of an earlier probe move
+      if (this.feeder.state.hold || !isToolMeasuredByPolicy(config.get('tool.toolChangePolicy'))) {
+        return;
+      }
+      if (!this.abortToolChangeSequence(reason) && this.feeder.currentCommand?.context?.isToolChange) {
+        // The tool change was started by an M6 outside of a program
+        this.feeder.reset();
+        const message = `The tool change did not finish: ${reason} The rest of the tool change was not sent.`;
+        log.warn(message);
+        this.emit('serialport:read', message);
+      }
+    }
+
+    /**
      * @brief Ends the running probe sequence because it failed: its unsent lines are discarded.
      * @param reason - what went wrong, for the Console and the client (e.g. 'a line failed with error:9 (...).')
      * @return true if a running sequence was ended
@@ -2594,22 +2622,10 @@ class TinyGController {
           lines.push('G53 G0 Z[tool_probe_z]');
           lines.push('%wait');
 
-          if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
-            // Probe the tool. The head is at the tool probe position, so no reported position is needed.
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-            // Set coordinate system offset
-            lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
-          } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
-            // Probe the tool. The head is at the tool probe position, so no reported position is needed.
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-            // Cancel the previous tool length offset, so that posz does not include it
-            lines.push('G49');
-            // Pause for 1 second, so that posz is reported without the previous offset. The Feeder can have a
-            // second line in flight, and then it evaluates the line after the first wait before that wait ends.
-            lines.push('%wait 1');
+          if (isToolMeasuredByPolicy(toolChangePolicy)) {
+            // Probe the tool, and set the work position or the tool length offset
+            lines.push(...createToolProbeLines({ controllerType: TINYG, modal }));
             lines.push('%wait');
-            // Set tool length offset
-            lines.push('{tofz:[posz - touch_plate_height]}');
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING) {
             lines.push(...toolProbeCustomCommands);
           }
@@ -2639,7 +2655,7 @@ class TinyGController {
           // refused while the job owns the stream, and Resume locks the Feeder again.
           this.feeder.unlock();
 
-          this.command('gcode', lines, context);
+          this.command('gcode', lines, { ...context, isToolChange: true });
         },
         // Returns the steps and the G-code of a probe operation without running it
         'probe:preview': () => {

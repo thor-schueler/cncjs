@@ -1,18 +1,35 @@
 import find from 'lodash/find';
 import get from 'lodash/get';
 import { createProbeGcode } from '../../lib/probe/gcode';
-import { STEP_PROBE, getMeasurementResults, planProbeOperation } from '../../lib/probe/operations';
+import {
+  MEASUREMENT_SETTER_HEIGHT,
+  STEP_PROBE,
+  getMeasurementResults,
+  planProbeOperation,
+} from '../../lib/probe/operations';
+import {
+  PROBE_OPERATION_TOOL,
+  PROBE_OPERATION_TOOL_SETTER,
+  planToolMeasurement,
+  planToolSetterMeasurement,
+} from '../../lib/probe/tool';
 import config from '../../services/configstore';
 import {
   IMPERIAL_UNITS,
   METRIC_UNITS,
 } from '../constants';
 import { MARLIN } from '../Marlin/constants';
+import { getToolSettings, isToolMeasuredByPolicy, usesToolOffset } from './tool-change';
 import { mapValueToUnits } from './units';
 
 // A probe request from a client: { operation, profileId, params, wcs } (see lib/probe/operations.js).
 // `wcs` is the work coordinate system to set; the active one if omitted.
 // The server builds the G-code, so every client previews and runs the same sequence.
+//
+// { operation: 'tool' } measures the tool in the spindle on the tool setter, as in a tool change.
+//
+// { operation: 'tool-setter', profileId, params: { workPosition } } measures the height of the tool setter
+// with a probe, and saves it as the touch plate height of the tool settings (see lib/probe/tool.js).
 //
 // { operation: 'manual', lines } runs G-code the client built from the manual probe settings. It gets
 // the same checks, and stops on a failed line as well.
@@ -33,6 +50,47 @@ export const PROBE_STOP_MAX_TIME = 3000;
 const getUnits = (modal) => ((get(modal, 'units') === 'G20') ? IMPERIAL_UNITS : METRIC_UNITS);
 
 /**
+ * @brief Plans the steps of a probe request.
+ * @param request - the request, for any operation but 'manual'
+ * @param controllerType - the controller type
+ * @return { profile, steps, measurements }; measuring a tool uses no profile. Throws an Error with a message
+ *   for the client if the request is not valid
+ */
+const planRequest = ({ operation, profileId, params }, controllerType) => {
+  const toolSettings = getToolSettings();
+
+  if (operation === PROBE_OPERATION_TOOL) {
+    const { toolChangePolicy } = toolSettings;
+    if (!isToolMeasuredByPolicy(toolChangePolicy)) {
+      throw new Error('The tool change policy does not measure tools');
+    }
+    return { profile: null, ...planToolMeasurement(toolSettings, usesToolOffset(toolChangePolicy, controllerType)) };
+  }
+
+  const profile = find(config.get('probe.profiles', []), { id: profileId });
+  if (!profileId || !profile) {
+    throw new Error('The probe profile does not exist');
+  }
+
+  const plan = (operation === PROBE_OPERATION_TOOL_SETTER)
+    ? planToolSetterMeasurement(profile, params, toolSettings)
+    : planProbeOperation(operation, profile, params);
+  return { profile, ...plan };
+};
+
+/**
+ * @brief Saves the height of the tool setter, if a probe run has measured it.
+ * @param results - the results of the run
+ */
+const saveSetterHeight = (results) => {
+  const result = find(results, { type: MEASUREMENT_SETTER_HEIGHT });
+  if (result) {
+    config.set('tool.touchPlateHeight', Number(result.value.toFixed(3)));
+    config.set('tool.touchPlateHeightMeasuredAt', Date.now());
+  }
+};
+
+/**
  * @brief Builds the sequence of a probe request for the machine's active modal state.
  * @param request - { operation, profileId, params, wcs } or { operation: 'manual', lines }
  * @param machine - controllerType: the controller type; modal: the active modal groups
@@ -41,7 +99,7 @@ const getUnits = (modal) => ((get(modal, 'units') === 'G20') ? IMPERIAL_UNITS : 
  *   Throws an Error with a message for the client if the request is not valid
  */
 export const createProbeSequence = (request, { controllerType, modal }) => {
-  const { operation, profileId, params, wcs, lines } = { ...request };
+  const { operation, wcs, lines } = { ...request };
   if (operation === PROBE_OPERATION_MANUAL) {
     const isLineList = Array.isArray(lines) && lines.length > 0 && lines.every(line => typeof line === 'string');
     if (!isLineList) {
@@ -50,12 +108,7 @@ export const createProbeSequence = (request, { controllerType, modal }) => {
     return { profile: null, wcs: get(modal, 'wcs'), lines, stepIndexes: lines.map(() => -1), steps: [], measurements: [] };
   }
 
-  const profile = find(config.get('probe.profiles', []), { id: profileId });
-  if (!profileId || !profile) {
-    throw new Error('The probe profile does not exist');
-  }
-
-  const { steps, measurements } = planProbeOperation(operation, profile, params);
+  const { profile, steps, measurements } = planRequest(request, controllerType);
   const machine = {
     controllerType,
     units: getUnits(modal),
@@ -277,6 +330,8 @@ export class ProbeRunner {
     this.status = status;
     this.message = message;
     this.callback = null;
+    // Before the clients hear about the end, so that they can load the new height
+    saveSetterHeight(this.getState().results);
     this.onChange(this.getState());
     // Socket.IO sends an Error as {}, so the message goes as a plain object
     callback(status === PROBE_STATUS_SUCCEEDED ? null : { message });

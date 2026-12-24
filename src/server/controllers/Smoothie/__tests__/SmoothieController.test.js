@@ -546,6 +546,7 @@ describe('SmoothieController', () => {
         ...overrides,
       });
       seedModal(controller, { units: modalUnits });
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
       controller.command('tool:change');
       pumpFeeder(controller);
       return written(writes);
@@ -579,15 +580,25 @@ describe('SmoothieController', () => {
       ['IGNORE_M6_COMMANDS', TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS, []],
       ['SEND_M6_COMMANDS', TOOL_CHANGE_POLICY_SEND_M6_COMMANDS, []],
       ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, [
-        'G91 G38.2 F10 Z-1\n',
-        'G10 L20 P1 Z0\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 S0.5\n',
+        'G90\n',
+        'G1 Z-2.000 F300\n',
+        'G10 L20 P1 Z1\n',
+        'G90\n',
+        'G4 S0.5\n',
       ]],
       ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, [
-        'G91 G38.2 F10 Z-1\n',
         'G49\n',
         'G4 S1\n',
         'G4 S0.5\n',
-        'G43.1 Z0\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 S0.5\n',
+        'G43.1 Z-3.000\n',
+        'G90\n',
+        'G4 S0.5\n',
       ]],
       ['MANUAL_TOOL_CHANGE_CUSTOM_PROBING', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING, [
         'G4 P0.5\n',
@@ -624,8 +635,14 @@ describe('SmoothieController', () => {
         'G53 G0 X0.0000 Y0.0000\n',
         'G53 G0 Z0.0000\n',
         'G4 S0.5\n',
-        'G91 G38.2 F10 Z-1\n',
-        'G10 L20 P1 Z0.5\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 S0.5\n',
+        'G90\n',
+        'G1 Z-0.0787 F11.811\n',
+        'G10 L20 P1 Z0.5394\n',
+        'G90\n',
+        'G4 S0.5\n',
         'G90\n',
         'G53 G0 Z1.0000\n',
         'G53 G0 X1.0000 Y1.0000\n',

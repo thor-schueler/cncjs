@@ -81,8 +81,8 @@ const NOT_RESUMABLE = /The tool change did not finish: .* The program cannot res
 
 describe('Grbl built-in tool-change sequence', () => {
   const IDLE = '<Idle|MPos:0.000,0.000,0.000|FS:0,0>';
-  const PROBE_LINE = 'G91 G38.2 F10 Z-1\n';
-  const OFFSET_LINE = 'G10 L20 P1 Z0\n';
+  const PROBE_LINE = 'G38.2 Z-1 F10\n';
+  const OFFSET_LINE = 'G10 L20 P1 Z1\n';
 
   // The program has selected T1; its M6 block selects T2
   const PROGRAM = 'T1\nG0 X1\nT2 M6\nG0 X2';
@@ -260,6 +260,24 @@ describe('Grbl built-in tool-change sequence', () => {
     controller.runner.parse('<Alarm|MPos:0.000,0.000,0.000|FS:0,0>');
     expect(controller.jobStreamReservation.getPhase()).toBe(JOB_STREAM_FREE);
     expect(clientCommand(controller, 'unlock')).toEqual({ allowed: true });
+  });
+
+  test('a probe move without a contact and without an alarm (G38.3) ends the sequence', () => {
+    const { controller, writes } = setup(GrblController);
+    startSequence(controller);
+    answerUntil(controller, writes);
+
+    // At the prompt, the user asks for the parameters: this is the result of an earlier probe move
+    controller.runner.parse('[PRB:0.000,0.000,0.000:0]');
+    expect(controller.jobStreamReservation.isToolChangeSequenceRunning()).toBe(true);
+
+    controller.command('feeder:start', { promptId: promptOf(controller).promptId });
+    answerUntil(controller, writes, { line: PROBE_LINE });
+    controller.runner.parse('[PRB:0.000,0.000,-1.000:0]');
+    controller.runner.parse('ok');
+
+    expect(lastWrite(writes)).toBe(PROBE_LINE);
+    expect(resumeCheck(controller).reason).toMatch(/the probe did not touch/);
   });
 
   test('a finished sequence lets the job resume', () => {

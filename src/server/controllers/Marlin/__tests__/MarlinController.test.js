@@ -635,10 +635,31 @@ describe('MarlinController', () => {
   });
 
   describe('tool:change', () => {
+    // Marlin has no tool length offset, so both policies set the work position
+    const MARLIN_PROBE_LINES = [
+      'G91\n',
+      'G38.2 Z-1 F10\n',
+      'G4 S0.5\n',
+      'G90\n',
+      'G1 Z-2.000 F300\n',
+      'G92 Z1\n',
+      'G90\n',
+      'G4 S0.5\n',
+    ];
+
     const runToolChange = (policy, units = 'G21') => {
       mockConfigGet({ ...PINNED_TOOL_CHANGE_CONFIG, 'tool.toolChangePolicy': policy });
       setup();
       controller.runner.state.modal.units = units;
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
+      // The write filter of the connection tracks the units, and there is no connection here
+      const { write } = controller.connection;
+      controller.connection.write = (data, context) => {
+        if (/^G2[01]\n$/.test(data)) {
+          controller.runner.state.modal.units = data.trim();
+        }
+        return write(data, context);
+      };
       controller.command('tool:change');
       drainFeeder(controller, writes);
     };
@@ -646,8 +667,8 @@ describe('MarlinController', () => {
     test.each([
       ['IGNORE_M6_COMMANDS', TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS, []],
       ['SEND_M6_COMMANDS', TOOL_CHANGE_POLICY_SEND_M6_COMMANDS, []],
-      ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, ['G91\n', 'G38.2 F10 Z-1\n', 'G92 Z0\n']],
-      ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, ['G91\n', 'G38.2 F10 Z-1\n', 'G4 S1\n', 'G92 Z0\n']],
+      ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, MARLIN_PROBE_LINES],
+      ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, MARLIN_PROBE_LINES],
       ['MANUAL_TOOL_CHANGE_CUSTOM_PROBING', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING, ['G53 G0 X5\n', 'G4 P100\n']],
     ])('%s writes the exact sequence', (name, policy, policyLines) => {
       runToolChange(policy);
@@ -658,9 +679,11 @@ describe('MarlinController', () => {
     test('converts pinned values to imperial units (G20)', () => {
       runToolChange(TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, 'G20');
       expect(writes.map(write => write.data)).toEqual(toolChangeSequence([
-        'G91\n',
-        'G38.2 F0.3937 Z-0.0394\n',
-        'G92 Z0\n',
+        // Marlin reports positions in mm, also in G20
+        'G21\n',
+        ...MARLIN_PROBE_LINES.slice(0, -2),
+        'G20\n',
+        ...MARLIN_PROBE_LINES.slice(-2),
       ], IMPERIAL_ZERO, 'G20'));
     });
   });

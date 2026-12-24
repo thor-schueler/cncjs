@@ -74,7 +74,13 @@ import {
   createProbeSequence,
   getProbeStartError,
 } from '../utils/probe-sequence';
-import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
+import {
+  createToolProbeLines,
+  findToolNumber,
+  getToolChangeMessage,
+  isToolMeasuredByPolicy,
+  isToolNumber,
+} from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import MarlinRunner from './MarlinRunner';
 import interpret from './interpret';
@@ -2514,25 +2520,10 @@ class MarlinController {
           lines.push('G53 G0 Z[tool_probe_z]');
           lines.push('%wait');
 
-          if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
-            // Probe the tool. The head is at the tool probe position; posz is a work position and cannot be
-            // subtracted from tool_probe_z, a machine position.
-            // Marlin runs only the first G command of a line, so G91 needs its own line.
-            lines.push('G91');
-            lines.push('[tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-            // Set the current work Z position (posz) to the touch plate height
-            lines.push('G92 Z[touch_plate_height]');
-          } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
-            // Probe the tool. The head is at the tool probe position; posz is a work position and cannot be
-            // subtracted from tool_probe_z, a machine position.
-            // Marlin runs only the first G command of a line, so G91 needs its own line.
-            lines.push('G91');
-            lines.push('[tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-            // Pause for 1 second
-            lines.push('%wait 1');
-            // Marlin has no tool length offset. G92 sets the work Z position itself, not an offset, so the
-            // tool touching the plate is at the touch plate height.
-            lines.push('G92 Z[touch_plate_height]');
+          if (isToolMeasuredByPolicy(toolChangePolicy)) {
+            // Probe the tool, and set the work position or the tool length offset
+            lines.push(...createToolProbeLines({ controllerType: MARLIN, modal }));
+            lines.push('%wait');
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING) {
             lines.push(...toolProbeCustomCommands);
           }

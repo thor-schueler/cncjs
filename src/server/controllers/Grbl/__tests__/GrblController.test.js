@@ -704,22 +704,32 @@ describe('GrblController', () => {
       ['IGNORE_M6_COMMANDS', TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS, []],
       ['SEND_M6_COMMANDS', TOOL_CHANGE_POLICY_SEND_M6_COMMANDS, []],
       ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, [
-        'G91 G38.2 F10 Z-1\n',
-        'G10 L20 P1 Z0\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 P0.5\n',
+        'G90\n',
+        'G1 Z-2.000 F300\n',
+        'G10 L20 P1 Z1\n',
+        'G90\n',
         'G4 P0.5\n',
       ]],
       ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, [
-        'G91 G38.2 F10 Z-1\n',
         'G49\n',
         'G4 P1\n',
         'G4 P0.5\n',
-        'G43.1 Z0\n',
+        'G91\n',
+        'G38.2 Z-1 F10\n',
+        'G4 P0.5\n',
+        'G43.1 Z-3.000\n',
+        'G90\n',
+        'G4 P0.5\n',
       ]],
     ])('%s drives the full tool change and probing sequence', (name, policy, probingLines) => {
       const { controller, writes } = setup({
         ...TOOL_CHANGE_CONFIG,
         'tool.toolChangePolicy': policy,
       });
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
 
       controller.command('tool:change');
       flushFeeder(controller);
@@ -755,32 +765,38 @@ describe('GrblController', () => {
         'tool.toolChangePolicy': TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS,
       });
       setUnitsG20(controller);
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
 
       controller.command('tool:change');
       flushFeeder(controller);
 
       expect(writes.map(write => write.data)).toEqual([
         ...TOOL_CHANGE_IMPERIAL_PREFIX,
-        'G91 G38.2 F0.3937 Z-0.0394\n',
-        'G10 L20 P1 Z0\n',
+        'G91\n',
+        'G38.2 Z-0.0394 F0.3937\n',
+        'G4 P0.5\n',
+        'G90\n',
+        'G1 Z-0.0787 F11.811\n',
+        'G10 L20 P1 Z0.0394\n',
+        'G90\n',
         'G4 P0.5\n',
         ...TOOL_CHANGE_IMPERIAL_SUFFIX,
       ]);
     });
 
-    test('sets the tool length offset in inches from the position that Grbl reports in mm', () => {
+    test('sets the tool length offset in inches from the contact in mm', () => {
       const { controller, writes } = setup({
         ...TOOL_CHANGE_CONFIG,
         'tool.toolChangePolicy': TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO,
         'tool.touchPlateHeight': 25.4,
       });
       setUnitsG20(controller);
-      controller.runner.state = { ...controller.runner.state, status: { wpos: { x: '0', y: '0', z: '-50.800' } } };
+      controller.probedPosition = { x: 0, y: 0, z: -50.8 };
 
       controller.command('tool:change');
       flushFeeder(controller);
 
-      expect(writes.map(write => write.data)).toContain('G43.1 Z-3\n');
+      expect(writes.map(write => write.data)).toContain('G43.1 Z-3.0000\n');
     });
 
     test('returns to the program position in the units in which Grbl reports it ($13=1)', () => {

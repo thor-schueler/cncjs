@@ -76,7 +76,13 @@ import {
 } from '../utils/probe-sequence';
 import { isRealtimeCommand } from '../utils/realtime';
 import StatusQueries from '../utils/status-queries';
-import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
+import {
+  createToolProbeLines,
+  findToolNumber,
+  getToolChangeMessage,
+  isToolMeasuredByPolicy,
+  isToolNumber,
+} from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
 import {
@@ -935,6 +941,9 @@ class GrblController {
           // The `PRB:` probe parameter message includes an additional `:` and suffix value is a boolean.
           // It denotes whether the last probe cycle was successful or not.
           this.probedPosition = null;
+          if (value.result !== 1) {
+            this.handleMissedContact();
+          }
           if (value.result === 1) {
             // $13=1 means Grbl reports positions in inches (including PRB)
             // PRB units follow $13 (firmware setting), NOT G20/G21 modal state
@@ -2085,6 +2094,28 @@ class GrblController {
     }
 
     /**
+     * @brief Ends the running probe or tool-change sequence because a probe move has not touched anything:
+     *   there is no position to set. G38.3 and G38.5 report this without an error. Custom tool probe commands
+     *   may handle it themselves.
+     */
+    handleMissedContact() {
+      const reason = 'the probe did not touch.';
+      this.failProbeSequence(reason);
+
+      // At a prompt, a user can ask for the result of an earlier probe move ($#)
+      if (this.feeder.state.hold || !isToolMeasuredByPolicy(config.get('tool.toolChangePolicy'))) {
+        return;
+      }
+      if (!this.abortToolChangeSequence(reason) && this.feeder.currentCommand?.context?.isToolChange) {
+        // The tool change was started by an M6 outside of a program
+        this.feeder.reset();
+        const message = `The tool change did not finish: ${reason} The rest of the tool change was not sent.`;
+        log.warn(message);
+        this.emit('serialport:read', message);
+      }
+    }
+
+    /**
      * @brief Ends the running probe sequence because it failed: its unsent lines are discarded.
      * @param reason - what went wrong, for the Console and the client (e.g. 'a line failed with error:9 (...).')
      * @return true if a running sequence was ended
@@ -2704,29 +2735,12 @@ class GrblController {
           lines.push('G53 G0 Z[tool_probe_z]');
           lines.push('%wait');
 
-          if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
-            // Probe the tool. The head is at the tool probe position, so no reported position is needed.
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-            // Set coordinate system offset
-            lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
-            // Grbl loses characters it receives while it writes the offset to the EEPROM. If the Feeder has a
-            // second line in flight, it is this wait and not a line that moves the machine.
+          if (isToolMeasuredByPolicy(toolChangePolicy)) {
+            // Probe the tool, and set the work position or the tool length offset. Grbl loses characters it
+            // receives while it writes the offset to the EEPROM. If the Feeder has a second line in flight, it
+            // is the G90 at the end, which is sent again below.
+            lines.push(...createToolProbeLines({ controllerType: GRBL, modal }));
             lines.push('%wait');
-          } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
-            // Probe the tool. The head is at the tool probe position, so no reported position is needed.
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
-            // Cancel the previous tool length offset, so that posz does not include it
-            lines.push('G49');
-            // Pause for 1 second, so that posz is reported without the previous offset. The Feeder can have a
-            // second line in flight, and then it evaluates the line after the first wait before that wait ends.
-            lines.push('%wait 1');
-            lines.push('%wait');
-            // Set tool length offset
-            const posz = {
-              'G20 G21': 'posz / 25.4',
-              'G21 G20': 'posz * 25.4',
-            }[`${programUnits} ${reportUnits}`] || 'posz';
-            lines.push(`G43.1 Z[${posz} - touch_plate_height]`);
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING) {
             lines.push(...toolProbeCustomCommands);
           }
@@ -2762,7 +2776,7 @@ class GrblController {
           // refused while the job owns the stream, and Resume locks the Feeder again.
           this.feeder.unlock();
 
-          this.command('gcode', lines, context);
+          this.command('gcode', lines, { ...context, isToolChange: true });
         },
         // Returns the steps and the G-code of a probe operation without running it
         'probe:preview': () => {

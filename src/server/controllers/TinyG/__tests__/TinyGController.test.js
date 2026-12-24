@@ -583,6 +583,7 @@ describe('TinyGController', () => {
       });
       seedModal(controller, { spindle: 'M5', wcs: 'G54' });
 
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
       controller.command('tool:change');
       drainFeeder(controller);
 
@@ -602,6 +603,7 @@ describe('TinyGController', () => {
       });
       seedModal(controller, { spindle: 'M5', wcs: 'G54' });
 
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
       controller.command('tool:change');
       drainFeeder(controller);
 
@@ -610,7 +612,17 @@ describe('TinyGController', () => {
         changeXY: 'G53 G0 X0.000 Y0.000',
         probeXY: 'G53 G0 X0.000 Y0.000',
         probeZ: 'G53 G0 Z0.000',
-        policyLines: ['G91 G38.2 F10 Z-1', 'G10 L20 P1 Z0'],
+        policyLines: [
+          'G91',
+          'G38.2 Z-1 F10',
+          'G4 P0.1',
+          'G4 P0.5',
+          'G90',
+          'G1 Z-2.000 F300',
+          'G10 L20 P1 Z1',
+          'G90',
+          'G4 P0.5',
+        ],
       }));
     });
 
@@ -621,6 +633,7 @@ describe('TinyGController', () => {
       });
       seedModal(controller, { spindle: 'M5', wcs: 'G54' });
 
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
       controller.command('tool:change');
       drainFeeder(controller);
 
@@ -629,7 +642,18 @@ describe('TinyGController', () => {
         changeXY: 'G53 G0 X0.000 Y0.000',
         probeXY: 'G53 G0 X0.000 Y0.000',
         probeZ: 'G53 G0 Z0.000',
-        policyLines: ['G91 G38.2 F10 Z-1', 'G49', 'G4 P1', 'G4 P0.5', '{tofz:0}'],
+        policyLines: [
+          'G49',
+          'G4 P1',
+          'G4 P0.5',
+          'G91',
+          'G38.2 Z-1 F10',
+          'G4 P0.1',
+          'G4 P0.5',
+          '{tofz:-3.000}',
+          'G90',
+          'G4 P0.5',
+        ],
       }));
     });
 
@@ -641,6 +665,7 @@ describe('TinyGController', () => {
       });
       seedModal(controller, { spindle: 'M5', wcs: 'G54' });
 
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
       controller.command('tool:change');
       drainFeeder(controller);
 
@@ -669,6 +694,7 @@ describe('TinyGController', () => {
       });
       seedModal(controller, { spindle: 'M5', wcs: 'G54', units: 'G20' });
 
+      controller.probedPosition = { x: 0, y: 0, z: -3 };
       controller.command('tool:change');
       drainFeeder(controller);
 
@@ -677,7 +703,17 @@ describe('TinyGController', () => {
         changeXY: 'G53 G0 X1.0000 Y0.0000',
         probeXY: 'G53 G0 X0.0000 Y0.0000',
         probeZ: 'G53 G0 Z0.0000',
-        policyLines: ['G91 G38.2 F10 Z-1', 'G10 L20 P1 Z1'],
+        policyLines: [
+          'G91',
+          'G38.2 Z-1 F10',
+          'G4 P0.1',
+          'G4 P0.5',
+          'G90',
+          'G1 Z-0.0787 F11.811',
+          'G10 L20 P1 Z1.0394',
+          'G90',
+          'G4 P0.5',
+        ],
       }));
     });
   });
