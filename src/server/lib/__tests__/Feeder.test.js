@@ -155,6 +155,32 @@ describe('Feeder sequence', () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
+  test('can be inserted in front of the queue', () => {
+    feeder.feed(['G0 X1', 'G0 X2']);
+    feeder.next();
+
+    expect(feeder.feedSequence(['G38.2 Z-5'], {}, { onEnd: callback })).toBe(false);
+    expect(feeder.feedSequence(['G38.2 Z-5'], {}, { onEnd: callback, isInserted: true })).toBe(true);
+    feeder.next();
+    expect(callback).not.toHaveBeenCalled();
+    feeder.next();
+
+    expect(callback.mock.calls).toEqual([[null]]);
+    expect(sent).toEqual(['G0 X1', 'G38.2 Z-5', 'G0 X2']);
+  });
+
+  test('takes the queue behind it along when it is stopped', () => {
+    feeder.feed(['G0 X1']);
+    feeder.feedSequence(['G38.2 Z-5', 'G10 L20 P1 Z0'], {}, { onEnd: callback, isInserted: true });
+    feeder.next();
+
+    feeder.stopSequence('stopped');
+    feeder.next();
+
+    expect(callback.mock.calls[0][0].message).toBe('stopped');
+    expect(sent).toEqual(['G38.2 Z-5']);
+  });
+
   test('commands queued behind a sequence do not extend it', () => {
     feeder.feedSequence(['G91'], {}, { onEnd: callback });
     feeder.next();

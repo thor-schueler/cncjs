@@ -54,11 +54,12 @@ const getUnits = (modal) => ((get(modal, 'units') === 'G20') ? IMPERIAL_UNITS : 
 /**
  * @brief Replaces the ID of a saved routine by the request it stands for.
  * @param request - the request from the client
- * @return the request with an operation; it also has the ID and the name of the routine. Throws an Error with
+ * @return the request with an operation; it also has the ID and the name of the routine, and
+ *   isMacro if a macro runs it. Throws an Error with
  *   a message for the client if the routine does not exist
  */
 const resolveRoutine = (request) => {
-  const { routineId } = { ...request };
+  const { routineId, isMacro } = { ...request };
   if (!routineId) {
     return { ...request };
   }
@@ -69,7 +70,7 @@ const resolveRoutine = (request) => {
   }
 
   const { name, profileId, operation, params, wcs } = routine;
-  return { routineId, routineName: name, profileId, operation, params, ...(wcs && { wcs }) };
+  return { routineId, routineName: name, profileId, operation, params, ...(wcs && { wcs }), ...(isMacro && { isMacro }) };
 };
 
 /**
@@ -250,10 +251,12 @@ export class ProbeRunner {
    * @brief Queues a sequence. The caller sends the first line with feeder.next().
    * @param sequence - from createProbeSequence()
    * @param callback - called once at the end, with null, or with { message } if it did not finish
+   * @param isInserted - true to run it before the lines that are queued (see Feeder.feedSequence())
    * @return false if the Feeder is not available, true otherwise
    */
-  start(sequence, callback) {
+  start(sequence, callback, { isInserted = false } = {}) {
     const isQueued = this.feeder.feedSequence(sequence.lines, {}, {
+      isInserted,
       onProgress: (finishedLines) => {
         this.finishedLines = finishedLines;
         this.onChange(this.getState());
@@ -282,6 +285,20 @@ export class ProbeRunner {
     this.onChange(this.getState());
 
     return true;
+  }
+
+  /**
+   * @brief Reports a run that could not start to the clients, for a run that no client has started.
+   * @param request - what should have run
+   * @param message - what went wrong
+   */
+  reportFailure(request, message) {
+    this.status = PROBE_STATUS_FAILED;
+    this.sequence = { request };
+    this.finishedLines = 0;
+    this.contacts = [];
+    this.message = message;
+    this.onChange(this.getState());
   }
 
   /**

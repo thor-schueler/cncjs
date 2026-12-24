@@ -128,11 +128,12 @@ const controllers = [];
  * @param getFailure - optional; gets a line and the number of lines before it, and returns how the
  *   line fails: 'error', 'no contact', 'no report' (Grbl and Smoothie), or undefined
  * @param contactsX - optional; the work X of each contact in turn
+ * @param configuration - optional; values of the configuration by key
  * @return the controller, the lines written, answerAll() and the messages sent to the Console
  */
-const setup = ({ ControllerClass, idle, createAnswers }, getFailure = () => undefined, contactsX = []) => {
+const setup = ({ ControllerClass, idle, createAnswers }, getFailure = () => undefined, contactsX = [], configuration = {}) => {
   jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => (
-    { 'probe.profiles': [PROFILE], 'probe.routines': [ROUTINE], 'events': [] }[key] ?? defaultValue
+    { 'probe.profiles': [PROFILE], 'probe.routines': [ROUTINE], 'events': [], ...configuration }[key] ?? defaultValue
   ));
   const { controller } = createController(ControllerClass);
   clearInterval(controller.queryTimer);
@@ -457,6 +458,149 @@ test('the probe result is in the active units, and undefined without a result', 
   expect(createProbedPositionVariables(position, { units: 'G21' })).toEqual({ probedx: 25.4, probedy: -12.7, probedz: 0 });
   expect(createProbedPositionVariables(position, { units: 'G20' })).toEqual({ probedx: 1, probedy: -0.5, probedz: 0 });
   expect(createProbedPositionVariables(null, { units: 'G21' })).toEqual({});
+});
+
+describe.each(CONTROLLERS)('A macro on $name', (entry) => {
+  let now;
+
+  beforeEach(() => {
+    now = 100000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+
+  const start = (content, { getFailure, profile = PROFILE } = {}) => {
+    const harness = setup(entry, getFailure, [], {
+      'macros': [{ id: 'macro-1', name: 'Macro', content }],
+      'probe.profiles': [profile],
+    });
+    const { controller, states } = harness;
+    const callback = jest.fn();
+    controller.command('macro:run', 'macro-1', {}, callback);
+
+    // Lets the machine stand still, and the controller report its state (Grbl, Smoothie)
+    const settle = () => {
+      controller.macroProbe.update();
+      now += 600;
+      if (controller.actionTime) {
+        controller.actionTime.queryParserState = now;
+      }
+      controller.macroProbe.update();
+    };
+    return { ...harness, callback, settle, getStatus: () => states[states.length - 1]?.status };
+  };
+
+  test('runs the routine between the lines around it', () => {
+    const { lines, answerAll, settle, getStatus, states } = start('G55\n%probe top ; the surface\nM8');
+
+    answerAll();
+    expect(lines).toEqual(['G55', expect.stringMatching(/^G4 /)]);
+    settle();
+    answerAll();
+
+    expect(getStatus()).toBe('succeeded');
+    expect(states[0].request).toMatchObject({ operation: 'z', routineName: 'Top', isMacro: true });
+    expect(lines.filter(line => PROBE_MOVE.test(line))).toHaveLength(2);
+    const offsetIndex = lines.findIndex(line => OFFSET.test(line));
+    expect(offsetIndex).toBeGreaterThan(2);
+    expect(lines.indexOf('M8')).toBe(lines.length - 1);
+  });
+
+  test('waits until the lines before are answered and the machine has stood still', () => {
+    const { controller, lines, answerAll, settle } = start('G0 X5\n%probe Top');
+
+    settle();
+    expect(lines).toEqual(['G0 X5']);
+    answerAll();
+    controller.macroProbe.update();
+    now += 400;
+    controller.macroProbe.update();
+    expect(lines).toHaveLength(2);
+    // Nothing else may get in between
+    expect(controller.checkClientRequest({ type: 'command', cmd: 'gcode', args: ['G0 X1'] }).allowed).toBe(false);
+
+    settle();
+    expect(lines.length).toBeGreaterThan(2);
+  });
+
+  test.each(['error', 'no contact'])('does not send the rest after a failed probe move (%s)', (failure) => {
+    const { controller, lines, answerAll, settle, getStatus } = start('%probe Top\nM8', {
+      getFailure: (line) => (PROBE_MOVE.test(line) ? failure : undefined),
+    });
+
+    answerAll();
+    settle();
+    answerAll();
+
+    expect(getStatus()).toBe('failed');
+    expect(lines).not.toContain('M8');
+    expect(lines.filter(line => OFFSET.test(line))).toEqual([]);
+    expect(controller.feeder.size()).toBe(0);
+  });
+
+  test('does not send the rest after Stop, also before the routine has started', () => {
+    const { controller, lines, answerAll, settle } = start('%probe Top\nM8');
+    answerAll();
+
+    controller.command('probe:stop');
+    settle();
+    answerAll();
+
+    expect(lines).toEqual([expect.stringMatching(/^G4 /)]);
+    expect(controller.checkClientRequest({ type: 'command', cmd: 'gcode', args: ['G0 X1'] }).allowed).toBe(true);
+  });
+
+  test('is not started if a routine does not exist', () => {
+    const { lines, callback, getStatus } = start('G0 X5\n%probe Top\n%probe Bottom');
+
+    expect(lines).toEqual([]);
+    expect(callback.mock.calls[0][0].message).toContain('"Bottom" does not exist');
+    expect(getStatus()).toBe('failed');
+  });
+
+  test('does not send the rest if the routine cannot run', () => {
+    const { lines, answerAll, settle, states, getStatus } = start('%probe Top\nM8', { profile: { ...PROFILE, operations: ['edge'] } });
+
+    answerAll();
+    settle();
+    answerAll();
+
+    expect(getStatus()).toBe('failed');
+    expect(states[states.length - 1].message).toMatch(/not set up.*The rest of the macro was not sent/);
+    expect(lines).not.toContain('M8');
+  });
+
+  test('waits for the test of the probe', () => {
+    const { controller, lines, answerAll, settle, parse, getStatus } = start('%probe Top', { profile: { ...PROFILE, isTestRequired: true } });
+    answerAll();
+    settle();
+    expect(controller.feeder.state.holdReason).toMatchObject({ data: '%probe', isTest: true, hasProbeInput: entry === CONTROLLERS[0] });
+    expect(lines).toHaveLength(1);
+
+    controller.command('feeder:start');
+    if (entry === CONTROLLERS[0]) {
+      // Grbl reports the probe, so Continue does not replace the touch
+      settle();
+      expect(lines).toHaveLength(1);
+      parse('<Idle|MPos:100.000,0.000,0.000|FS:0,0|Pn:P>');
+      settle();
+      expect(lines).toHaveLength(1);
+      parse('<Idle|MPos:100.000,0.000,0.000|FS:0,0>');
+    }
+    settle();
+    answerAll();
+
+    expect(getStatus()).toBe('succeeded');
+  });
+
+  test('a program cannot run a routine, but can use a variable of that name', () => {
+    const { controller } = start('G0 X5');
+    const callback = jest.fn();
+
+    controller.command('gcode:load', 'part.nc', 'G0 X5\n%probe Top\n', {}, callback);
+    expect(callback.mock.calls[0][0].message).toContain('Run it as a macro');
+    controller.command('gcode:load', 'part.nc', 'G0 X5\n%probe = 1\n%probe=2', {}, callback);
+    expect(callback.mock.calls[1][0]).toBeNull();
+  });
 });
 
 describe('Stop', () => {

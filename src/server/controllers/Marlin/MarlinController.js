@@ -66,6 +66,12 @@ import JobStreamReservation, {
   M6_HANDOFF_PENDING,
   M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
+import {
+  MacroProbe,
+  getMacroProbeError,
+  hasMacroProbe,
+  matchMacroProbe,
+} from '../utils/macro-probe';
 import ManualWriteTracker from '../utils/manual-writes';
 import {
   ProbeRunner,
@@ -227,6 +233,9 @@ class MarlinController {
 
     // Runs the probe sequences
     probeRunner = null;
+
+    // Runs the probe routines of a macro
+    macroProbe = null;
 
     // The lines that put back the modal state after a probe sequence that did not finish, until they
     // are sent; or null
@@ -511,6 +520,14 @@ class MarlinController {
               return `G4 S${pauseValue}`; // dwell
             }
 
+            // %probe
+            const routineName = matchMacroProbe(line);
+            if (routineName !== null) {
+              log.debug(`%probe: line=${x(originalLine)}`);
+              // The answer to the dwell shows that the lines before it have run
+              return this.macroProbe.hold(routineName) ? 'G4 S0.1' : '';
+            }
+
             // Expression
             // %_x=posx,_y=posy,_z=posz
             const parts = line.split(/;(.*)/s); // `s` is the modifier for single-line mode
@@ -644,6 +661,34 @@ class MarlinController {
         feeder: this.feeder,
         onChange: (state) => {
           this.emit('probe:state', state);
+        },
+      });
+
+      this.macroProbe = new MacroProbe({
+        feeder: this.feeder,
+        getMachine: () => {
+          const { isReady, isProbeActive } = this.getProbeMachineState();
+          return {
+            isStreamFree: this.jobStreamReservation.isFree(),
+            isAlarm: this.runner.isAlarm(),
+            isReady,
+            hasOutstandingWrites: this.manualWrites.hasOutstandingWrites(),
+            parserStateTime: Infinity,
+            hasProbeInput: false,
+            isProbeActive,
+          };
+        },
+        run: (request) => {
+          // The queued lines are the rest of the macro
+          const jobState = { ...this.getJobState(), isFeederIdle: true };
+          return this.startProbeSequence(request, jobState, noop, { isInserted: true });
+        },
+        onFail: (message, request) => {
+          log.warn(message);
+          this.emit('serialport:read', message);
+          this.probeRunner.reportFailure(request, message);
+          this.cancelJobStart(`Cancelled the program start: ${message}`);
+          this.abortToolChangeSequence(message);
         },
       });
 
@@ -1221,6 +1266,8 @@ class MarlinController {
           // Serial port is closed
           return;
         }
+
+        this.macroProbe.update();
 
         // Feeder
         if (this.feeder.peek()) {
@@ -1879,7 +1926,7 @@ class MarlinController {
         unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
         isFeederHeld: this.feeder.state.hold,
-        isProbeSequenceRunning: this.probeRunner.isBusy(),
+        isProbeSequenceRunning: this.probeRunner.isBusy() || this.macroProbe.isPending(),
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
         manualIntervention: this.jobStreamReservation.getManualIntervention(),
@@ -1998,6 +2045,52 @@ class MarlinController {
     }
 
     /**
+     * @brief Plans and starts the probe sequence of a request.
+     * @param request - the request (see controllers/utils/probe-sequence.js)
+     * @param jobState - the job state (see controllers/utils/client-requests.js)
+     * @param callback - called once at the end of a started sequence, with null or { message }
+     * @param isInserted - true to run it before the lines that are queued in the Feeder
+     * @return why the sequence was not started, or null
+     */
+    startProbeSequence(request, jobState, callback, { isInserted = false } = {}) {
+      const machineState = this.getProbeMachineState();
+      const startError = getProbeStartError(jobState, machineState);
+      if (startError) {
+        return startError.message;
+      }
+
+      let sequence;
+      try {
+        sequence = createProbeSequence(request, machineState);
+      } catch (err) {
+        return err.message;
+      }
+
+      this.probedPosition = null;
+
+      // An autolevel run that did not finish would take the results of this sequence for its own
+      if (this.probeState.probedPositions.length < this.probeState.probePoints.length) {
+        this.probeState.probePoints = [];
+      }
+
+      const onEnd = (err) => {
+        if (err) {
+          this.modalRestoreLines = createModalRestoreLines(machineState.modal, MARLIN);
+        }
+        callback(err);
+      };
+      if (!this.probeRunner.start(sequence, onEnd, { isInserted })) {
+        return 'The feeder is not available for probing.';
+      }
+
+      // Marlin answers one line at a time. While a query is unanswered, its reply starts the Feeder.
+      if (!this.history.writeSource) {
+        this.feeder.next();
+      }
+      return null;
+    }
+
+    /**
      * @brief Collects what a probe sequence depends on.
      * @return { controllerType, modal, isReady, isProbeActive } (see controllers/utils/probe-sequence.js)
      */
@@ -2053,6 +2146,15 @@ class MarlinController {
           if (!programChange.allowed) {
             log.warn(programChange.reason);
             callback(new Error(programChange.reason));
+            return;
+          }
+
+          if (hasMacroProbe(gcode)) {
+            // Its lines would be skipped, and the program would run without the probing
+            const reason = 'A program cannot run probe routines (%probe). Run it as a macro.';
+            log.warn(reason);
+            this.emit('serialport:read', reason);
+            callback(new Error(reason));
             return;
           }
 
@@ -2195,6 +2297,11 @@ class MarlinController {
         },
         'feeder:start': () => {
           if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
+            return;
+          }
+
+          // The test of the probe in a macro
+          if (this.macroProbe.confirm()) {
             return;
           }
 
@@ -2397,6 +2504,15 @@ class MarlinController {
             return;
           }
 
+          const probeError = getMacroProbeError(macro.content);
+          if (probeError) {
+            log.warn(probeError);
+            this.emit('serialport:read', probeError);
+            this.probeRunner.reportFailure({ isMacro: true }, probeError);
+            callback({ message: probeError }); // Socket.IO sends an Error as {}
+            return;
+          }
+
           this.event.trigger('macro:run');
 
           this.command('gcode', macro.content, context);
@@ -2576,47 +2692,20 @@ class MarlinController {
         // the progress.
         'probe:run': () => {
           const [request, callback = noop] = args;
-          const machineState = this.getProbeMachineState();
-          const startError = getProbeStartError(this.getJobState(), machineState);
-          if (startError) {
-            log.warn(startError.message);
-            callback({ message: startError.message });
-            return;
-          }
-
-          let sequence;
-          try {
-            sequence = createProbeSequence(request, machineState);
-          } catch (err) {
-            callback({ message: err.message });
-            return;
-          }
-
-          this.probedPosition = null;
-
-          // An autolevel run that did not finish would take the results of this sequence for its own
-          if (this.probeState.probedPositions.length < this.probeState.probePoints.length) {
-            this.probeState.probePoints = [];
-          }
-
-          const onEnd = (err) => {
-            if (err) {
-              this.modalRestoreLines = createModalRestoreLines(machineState.modal, MARLIN);
-            }
-            callback(err);
-          };
-          if (!this.probeRunner.start(sequence, onEnd)) {
-            callback({ message: 'The feeder is not available for probing.' });
-            return;
-          }
-
-          // Marlin answers one line at a time. While a query is unanswered, its reply starts the Feeder.
-          if (!this.history.writeSource) {
-            this.feeder.next();
+          const message = this.startProbeSequence(request, this.getJobState(), callback);
+          if (message) {
+            log.warn(message);
+            callback({ message });
           }
         },
         // Stops the running probe sequence and the machine
         'probe:stop': () => {
+          if (this.macroProbe.isPending()) {
+            // Nothing of the sequence was sent yet
+            this.feeder.reset();
+            return;
+          }
+
           if (!this.probeRunner.requestStop()) {
             return;
           }

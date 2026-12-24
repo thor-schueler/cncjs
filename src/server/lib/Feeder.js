@@ -110,26 +110,29 @@ class Feeder extends events.EventEmitter {
 
   /**
    * @brief Queues commands that belong together: the controller must answer each one before the next is
-   *   sent, and when one fails the rest is not sent (see stopSequence()). The feeder must be empty.
+   *   sent, and when one fails the rest is not sent (see stopSequence()). The feeder must be empty, unless
+   *   the commands are inserted in front of the queue. The queue is then a part of what follows the sequence:
+   *   it is discarded as well if the sequence does not finish.
    * @param data - the commands
    * @param context - the context associated with the commands
    * @param onProgress - called with the number of finished commands each time one has finished
    * @param onEnd - called once: with null when the controller has answered every command, or with
    *   an Error when the sequence was stopped or discarded
+   * @param isInserted - true to insert the commands in front of the queue
    * @return false when nothing was queued because the feeder is locked or not empty, true otherwise
    */
-  feedSequence(data, context, { onProgress = () => {}, onEnd }) {
-    if (this.isLocked() || this.isSequenceRunning() || this.state.hold || this.state.queue.length > 0) {
+  feedSequence(data, context, { onProgress = () => {}, onEnd, isInserted = false }) {
+    const canFeed = isInserted || (this.state.queue.length === 0);
+    if (this.isLocked() || this.isSequenceRunning() || this.state.hold || !canFeed) {
       return false;
     }
 
     this.state.pending = false;
     this.sequence = { finishedCommands: 0, totalCommands: data.length, onProgress, onEnd };
-    this.state.queue = data.map(command => ({
-      command,
-      context,
-      isSequenceCommand: true,
-    }));
+    this.state.queue = [
+      ...data.map(command => ({ command, context, isSequenceCommand: true })),
+      ...this.state.queue,
+    ];
     this.emit('change');
 
     return true;
