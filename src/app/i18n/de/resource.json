@@ -796,5 +796,14 @@
   "Measure...": "Messen...",
   "Measured: {{date}}": "Gemessen: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Misst das Werkzeug in der Spindel an der Werkzeugtastposition, ohne Werkzeugwechsel. Verwenden Sie dies für das erste Werkzeug.",
-  "Measure Tool": "Werkzeug messen"
+  "Measure Tool": "Werkzeug messen",
+  "Routine": "Routine",
+  "No routine": "Keine Routine",
+  "Edit Routine": "Routine bearbeiten",
+  "Save as New Routine": "Als neue Routine speichern",
+  "The settings differ from the saved routine.": "Die Einstellungen weichen von der gespeicherten Routine ab.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Der Antaster dieser Routine fehlt oder ist nicht für den Vorgang eingerichtet. Wählen Sie einen anderen Antaster.",
+  "Choose a probe": "Antaster wählen",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Eine Routine speichert den Vorgang mit Antaster, Maßen und Abständen. Wenn Sie den Antaster später ändern, verwendet die Routine die neuen Werte.",
+  "Delete this routine?": "Diese Routine löschen?"
 }

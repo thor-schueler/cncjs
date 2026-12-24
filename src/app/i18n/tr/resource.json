@@ -796,5 +796,14 @@
   "Measure...": "Ölç...",
   "Measured: {{date}}": "Ölçüldü: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "İş milindeki aleti, alet değişimi olmadan alet probu konumunda ölçer. İlk alet için bunu kullanın.",
-  "Measure Tool": "Aleti ölç"
+  "Measure Tool": "Aleti ölç",
+  "Routine": "Rutin",
+  "No routine": "Rutin yok",
+  "Edit Routine": "Rutini düzenle",
+  "Save as New Routine": "Yeni rutin olarak kaydet",
+  "The settings differ from the saved routine.": "Ayarlar kayıtlı rutinden farklı.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Bu rutinin probu yok veya bu işlem için ayarlanmamış. Başka bir prob seçin.",
+  "Choose a probe": "Bir prob seçin",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Rutin, işlemi probu, ölçüleri ve ofsetleriyle birlikte kaydeder. Probu daha sonra değiştirirseniz rutin yeni değerleri kullanır.",
+  "Delete this routine?": "Bu rutin silinsin mi?"
 }

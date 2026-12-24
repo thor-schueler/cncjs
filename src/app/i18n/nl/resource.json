@@ -796,5 +796,14 @@
   "Measure...": "Meten...",
   "Measured: {{date}}": "Gemeten: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Meet het gereedschap in de spindel op de gereedschapstestpositie, zonder gereedschapswissel. Gebruik dit voor het eerste gereedschap.",
-  "Measure Tool": "Gereedschap meten"
+  "Measure Tool": "Gereedschap meten",
+  "Routine": "Routine",
+  "No routine": "Geen routine",
+  "Edit Routine": "Routine bewerken",
+  "Save as New Routine": "Opslaan als nieuwe routine",
+  "The settings differ from the saved routine.": "De instellingen wijken af van de opgeslagen routine.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "De peiler van deze routine ontbreekt of is niet ingesteld voor de bewerking. Kies een andere peiler.",
+  "Choose a probe": "Kies een peiler",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Een routine slaat de bewerking op met peiler, maten en verschuivingen. Als u de peiler later wijzigt, gebruikt de routine de nieuwe waarden.",
+  "Delete this routine?": "Deze routine verwijderen?"
 }

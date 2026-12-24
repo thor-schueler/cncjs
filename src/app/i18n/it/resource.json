@@ -797,5 +797,14 @@
   "Measure...": "Misura...",
   "Measured: {{date}}": "Misurato: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Misura l'utensile nel mandrino nella posizione sonda utensile, senza cambio utensile. Da usare per il primo utensile.",
-  "Measure Tool": "Misura utensile"
+  "Measure Tool": "Misura utensile",
+  "Routine": "Routine",
+  "No routine": "Nessuna routine",
+  "Edit Routine": "Modifica routine",
+  "Save as New Routine": "Salva come nuova routine",
+  "The settings differ from the saved routine.": "Le impostazioni differiscono dalla routine salvata.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "La sonda di questa routine manca o non è configurata per l'operazione. Scegliere un'altra sonda.",
+  "Choose a probe": "Scegli una sonda",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Una routine salva l'operazione con sonda, misure e scostamenti. Se in seguito si modifica la sonda, la routine usa i nuovi valori.",
+  "Delete this routine?": "Eliminare questa routine?"
 }

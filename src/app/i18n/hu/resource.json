@@ -796,5 +796,14 @@
   "Measure...": "Mérés...",
   "Measured: {{date}}": "Mérve: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Megméri az orsóban lévő szerszámot a szerszámérzékelő pozícióban, szerszámcsere nélkül. Használja az első szerszámhoz.",
-  "Measure Tool": "Szerszám mérése"
+  "Measure Tool": "Szerszám mérése",
+  "Routine": "Rutin",
+  "No routine": "Nincs rutin",
+  "Edit Routine": "Rutin szerkesztése",
+  "Save as New Routine": "Mentés új rutinként",
+  "The settings differ from the saved routine.": "A beállítások eltérnek a mentett rutintól.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "A rutin tapintója hiányzik, vagy nincs beállítva ehhez a művelethez. Válasszon másik tapintót.",
+  "Choose a probe": "Válasszon tapintót",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "A rutin a műveletet a tapintóval, a méretekkel és az eltolásokkal együtt menti. Ha később módosítja a tapintót, a rutin az új értékeket használja.",
+  "Delete this routine?": "Törli ezt a rutint?"
 }

@@ -798,5 +798,14 @@
   "Measure...": "Změřit...",
   "Measured: {{date}}": "Změřeno: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Změří nástroj ve vřetenu v pozici pro sondování nástroje, bez výměny nástroje. Použijte to pro první nástroj.",
-  "Measure Tool": "Změřit nástroj"
+  "Measure Tool": "Změřit nástroj",
+  "Routine": "Rutina",
+  "No routine": "Žádná rutina",
+  "Edit Routine": "Upravit rutinu",
+  "Save as New Routine": "Uložit jako novou rutinu",
+  "The settings differ from the saved routine.": "Nastavení se liší od uložené rutiny.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Sonda této rutiny chybí nebo není pro tuto operaci nastavena. Vyberte jinou sondu.",
+  "Choose a probe": "Vyberte sondu",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Rutina ukládá operaci s její sondou, rozměry a posunutími. Pokud sondu později změníte, rutina použije nové hodnoty.",
+  "Delete this routine?": "Smazat tuto rutinu?"
 }

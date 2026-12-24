@@ -796,5 +796,14 @@
   "Measure...": "Mål...",
   "Measured: {{date}}": "Målt: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Måler verktøyet i spindelen i verktøymåleposisjonen, uten verktøybytte. Bruk dette for det første verktøyet.",
-  "Measure Tool": "Mål verktøy"
+  "Measure Tool": "Mål verktøy",
+  "Routine": "Rutine",
+  "No routine": "Ingen rutine",
+  "Edit Routine": "Rediger rutine",
+  "Save as New Routine": "Lagre som ny rutine",
+  "The settings differ from the saved routine.": "Innstillingene avviker fra den lagrede rutinen.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Sonden til denne rutinen mangler eller er ikke satt opp for operasjonen. Velg en annen sonde.",
+  "Choose a probe": "Velg en sonde",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "En rutine lagrer operasjonen med sonde, mål og forskyvninger. Hvis du endrer sonden senere, bruker rutinen de nye verdiene.",
+  "Delete this routine?": "Slette denne rutinen?"
 }

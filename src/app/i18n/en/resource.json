@@ -796,5 +796,14 @@
   "Measure...": "Measure...",
   "Measured: {{date}}": "Measured: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.",
-  "Measure Tool": "Measure Tool"
+  "Measure Tool": "Measure Tool",
+  "Routine": "Routine",
+  "No routine": "No routine",
+  "Edit Routine": "Edit Routine",
+  "Save as New Routine": "Save as New Routine",
+  "The settings differ from the saved routine.": "The settings differ from the saved routine.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "The probe of this routine is missing or not set up for the operation. Choose another probe.",
+  "Choose a probe": "Choose a probe",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.",
+  "Delete this routine?": "Delete this routine?"
 }

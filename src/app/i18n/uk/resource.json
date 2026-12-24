@@ -798,5 +798,14 @@
   "Measure...": "Виміряти...",
   "Measured: {{date}}": "Виміряно: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Вимірює інструмент у шпинделі в позиції зонда інструмента, без зміни інструмента. Використовуйте для першого інструмента.",
-  "Measure Tool": "Виміряти інструмент"
+  "Measure Tool": "Виміряти інструмент",
+  "Routine": "Програма вимірювання",
+  "No routine": "Без програми",
+  "Edit Routine": "Редагувати програму вимірювання",
+  "Save as New Routine": "Зберегти як нову програму вимірювання",
+  "The settings differ from the saved routine.": "Налаштування відрізняються від збереженої програми вимірювання.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Зонд цієї програми вимірювання відсутній або не налаштований для операції. Виберіть інший зонд.",
+  "Choose a probe": "Виберіть зонд",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Програма вимірювання зберігає операцію разом із зондом, розмірами та зміщеннями. Якщо пізніше змінити зонд, вона використовуватиме нові значення.",
+  "Delete this routine?": "Видалити цю програму вимірювання?"
 }

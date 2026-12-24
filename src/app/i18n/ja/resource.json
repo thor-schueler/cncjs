@@ -795,5 +795,14 @@
   "Measure...": "測定...",
   "Measured: {{date}}": "測定日時: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "ツール交換なしで、スピンドルのツールをツールプローブ位置で測定します。最初のツールに使用してください。",
-  "Measure Tool": "ツールを測定"
+  "Measure Tool": "ツールを測定",
+  "Routine": "ルーチン",
+  "No routine": "ルーチンなし",
+  "Edit Routine": "ルーチンを編集",
+  "Save as New Routine": "新しいルーチンとして保存",
+  "The settings differ from the saved routine.": "設定が保存済みのルーチンと異なります。",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "このルーチンのプローブが存在しないか、この操作用に設定されていません。別のプローブを選択してください。",
+  "Choose a probe": "プローブを選択",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "ルーチンは、操作とそのプローブ、寸法、オフセットを保存します。後でプローブを変更すると、ルーチンは新しい値を使用します。",
+  "Delete this routine?": "このルーチンを削除しますか？"
 }

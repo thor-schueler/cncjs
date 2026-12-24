@@ -798,5 +798,14 @@
   "Measure...": "Измерить...",
   "Measured: {{date}}": "Измерено: {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Измеряет инструмент в шпинделе в позиции зонда инструмента, без смены инструмента. Используйте для первого инструмента.",
-  "Measure Tool": "Измерить инструмент"
+  "Measure Tool": "Измерить инструмент",
+  "Routine": "Программа измерения",
+  "No routine": "Без программы",
+  "Edit Routine": "Изменить программу измерения",
+  "Save as New Routine": "Сохранить как новую программу измерения",
+  "The settings differ from the saved routine.": "Настройки отличаются от сохранённой программы измерения.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Щуп этой программы измерения отсутствует или не настроен для операции. Выберите другой щуп.",
+  "Choose a probe": "Выберите щуп",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Программа измерения сохраняет операцию вместе со щупом, размерами и смещениями. Если позже изменить щуп, она будет использовать новые значения.",
+  "Delete this routine?": "Удалить эту программу измерения?"
 }

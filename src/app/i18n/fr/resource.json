@@ -797,5 +797,14 @@
   "Measure...": "Mesurer...",
   "Measured: {{date}}": "Mesuré : {{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "Mesure l'outil dans la broche à la position de la sonde d'outil, sans changement d'outil. À utiliser pour le premier outil.",
-  "Measure Tool": "Mesurer l'outil"
+  "Measure Tool": "Mesurer l'outil",
+  "Routine": "Routine",
+  "No routine": "Aucune routine",
+  "Edit Routine": "Modifier la routine",
+  "Save as New Routine": "Enregistrer comme nouvelle routine",
+  "The settings differ from the saved routine.": "Les réglages diffèrent de la routine enregistrée.",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "Le palpeur de cette routine est introuvable ou n'est pas configuré pour l'opération. Choisissez un autre palpeur.",
+  "Choose a probe": "Choisir un palpeur",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "Une routine enregistre l'opération avec son palpeur, ses dimensions et ses décalages. Si vous modifiez le palpeur plus tard, la routine utilise les nouvelles valeurs.",
+  "Delete this routine?": "Supprimer cette routine ?"
 }

@@ -795,5 +795,14 @@
   "Measure...": "测量...",
   "Measured: {{date}}": "测量时间：{{date}}",
   "Measure the tool in the spindle at the tool probe position, without a tool change. Use this for the first tool.": "在工具探针位置测量主轴上的工具，无需换刀。请用于第一把工具。",
-  "Measure Tool": "测量工具"
+  "Measure Tool": "测量工具",
+  "Routine": "探测例程",
+  "No routine": "无例程",
+  "Edit Routine": "编辑例程",
+  "Save as New Routine": "另存为新例程",
+  "The settings differ from the saved routine.": "当前设置与已保存的例程不同。",
+  "The probe of this routine is missing or not set up for the operation. Choose another probe.": "此例程的探针不存在，或未设置用于该操作。请选择其他探针。",
+  "Choose a probe": "选择探针",
+  "A routine saves the operation with its probe, sizes and offsets. If you change the probe later, the routine uses the new values.": "例程会保存操作及其探针、尺寸和偏移。如果以后更改探针，例程将使用新的值。",
+  "Delete this routine?": "要删除此例程吗？"
 }
