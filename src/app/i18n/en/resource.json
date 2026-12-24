@@ -809,5 +809,21 @@
   "Test the Probe": "Test the Probe",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Touch the probe by hand. The macro continues once the probe is free again.",
   "Touch the probe by hand and check that it triggers.": "Touch the probe by hand and check that it triggers.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Macros that run this routine (%probe) need the new name if you change it."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Macros that run this routine (%probe) need the new name if you change it.",
+  "Boss": "Boss",
+  "Start above the middle of the boss, just above its top.": "Start above the middle of the boss, just above its top.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.",
+  "Clearance": "Clearance",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.",
+  "Depth": "Depth",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.",
+  "X or Y alone finds the middle of a slot and its width.": "X or Y alone finds the middle of a slot and its width.",
+  "X or Y alone finds the middle of a web and its width.": "X or Y alone finds the middle of a web and its width.",
+  "Width": "Width",
+  "Width (approx.)": "Width (approx.)",
+  "Shape": "Shape",
+  "Round": "Round",
+  "Rectangular": "Rectangular",
+  "Width X (approx.)": "Width X (approx.)",
+  "Width Y (approx.)": "Width Y (approx.)"
 }

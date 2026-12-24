@@ -811,5 +811,21 @@
   "Test the Probe": "Перевірка зонда",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Торкніться зонда рукою. Макрос продовжиться, щойно зонд знову звільниться.",
   "Touch the probe by hand and check that it triggers.": "Торкніться зонда рукою і переконайтеся, що він спрацьовує.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Якщо змінити назву, її потрібно змінити і в макросах, які запускають цю програму вимірювання (%probe)."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Якщо змінити назву, її потрібно змінити і в макросах, які запускають цю програму вимірювання (%probe).",
+  "Boss": "Бобишка",
+  "Start above the middle of the boss, just above its top.": "Почніть над центром бобишки, трохи вище її верхньої грані.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "Зонд проходить над заготовкою назовні й опускається поруч із нею. Там ніщо не повинно заважати, наприклад притискач.",
+  "Clearance": "Бічний відступ",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "На якій відстані від бобишки опускається зонд. Введіть більше, ніж може бути занижений діаметр, інакше зонд опуститься на бобишку.",
+  "Depth": "Глибина",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Наскільки зонд опускається поруч із бобишкою від початкової висоти. Він має опуститися нижче верхньої кромки, але не торкатися того, що під ним.",
+  "X or Y alone finds the middle of a slot and its width.": "Лише X або лише Y знаходить середину паза та його ширину.",
+  "X or Y alone finds the middle of a web and its width.": "Лише X або лише Y знаходить середину ребра та його ширину.",
+  "Width": "Ширина",
+  "Width (approx.)": "Ширина (прибл.)",
+  "Shape": "Форма",
+  "Round": "Кругла",
+  "Rectangular": "Прямокутна",
+  "Width X (approx.)": "Ширина X (прибл.)",
+  "Width Y (approx.)": "Ширина Y (прибл.)"
 }

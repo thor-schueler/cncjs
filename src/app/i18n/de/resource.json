@@ -809,5 +809,21 @@
   "Test the Probe": "Antaster testen",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Berühren Sie den Antaster von Hand. Das Makro läuft weiter, sobald der Antaster wieder frei ist.",
   "Touch the probe by hand and check that it triggers.": "Berühren Sie den Antaster von Hand und prüfen Sie, ob er auslöst.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Makros, die diese Routine ausführen (%probe), brauchen den neuen Namen, wenn Sie ihn ändern."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Makros, die diese Routine ausführen (%probe), brauchen den neuen Namen, wenn Sie ihn ändern.",
+  "Boss": "Zapfen",
+  "Start above the middle of the boss, just above its top.": "Beginnen Sie über der Mitte des Zapfens, knapp über seiner Oberseite.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "Der Antaster fährt über das Werkstück hinaus und daneben nach unten. Dort darf nichts im Weg sein, zum Beispiel eine Spannpratze.",
+  "Clearance": "Seitenabstand",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "So weit neben dem Zapfen fährt der Antaster nach unten. Geben Sie mehr ein, als Ihr Durchmesser zu klein sein könnte, sonst fährt der Antaster auf den Zapfen.",
+  "Depth": "Tiefe",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "So weit fährt der Antaster neben dem Zapfen nach unten, ab der Höhe, in der er beginnt. Er muss unter die Oberkante kommen, darf aber nichts darunter berühren.",
+  "X or Y alone finds the middle of a slot and its width.": "X oder Y allein findet die Mitte einer Nut und ihre Breite.",
+  "X or Y alone finds the middle of a web and its width.": "X oder Y allein findet die Mitte eines Stegs und seine Breite.",
+  "Width": "Breite",
+  "Width (approx.)": "Breite (ca.)",
+  "Shape": "Form",
+  "Round": "Rund",
+  "Rectangular": "Rechteckig",
+  "Width X (approx.)": "Breite X (ca.)",
+  "Width Y (approx.)": "Breite Y (ca.)"
 }

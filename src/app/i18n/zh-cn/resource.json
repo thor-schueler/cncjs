@@ -808,5 +808,21 @@
   "Test the Probe": "测试探针",
   "Touch the probe by hand. The macro continues once the probe is free again.": "请用手触碰探针。探针松开后，宏将继续运行。",
   "Touch the probe by hand and check that it triggers.": "请用手触碰探针，并确认其能够触发。",
-  "Macros that run this routine (%probe) need the new name if you change it.": "如果更改名称，运行此例程的宏 (%probe) 也需要使用新名称。"
+  "Macros that run this routine (%probe) need the new name if you change it.": "如果更改名称，运行此例程的宏 (%probe) 也需要使用新名称。",
+  "Boss": "凸台",
+  "Start above the middle of the boss, just above its top.": "从凸台中心上方、略高于其顶面处开始。",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "探针在工件上方向外移动，然后在其旁边下降。路径上不能有压板等障碍物。",
+  "Clearance": "侧向间距",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "探针在凸台旁边多远处下降。请输入大于直径可能偏小的量，否则探针会落在凸台上。",
+  "Depth": "深度",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "探针从起始高度在凸台旁边下降的距离。必须低于上边缘，但不能碰到下方的物体。",
+  "X or Y alone finds the middle of a slot and its width.": "仅用 X 或 Y 可找到槽的中点及其宽度。",
+  "X or Y alone finds the middle of a web and its width.": "仅用 X 或 Y 可找到凸筋的中点及其宽度。",
+  "Width": "宽度",
+  "Width (approx.)": "宽度（约）",
+  "Shape": "形状",
+  "Round": "圆形",
+  "Rectangular": "矩形",
+  "Width X (approx.)": "X 宽度（约）",
+  "Width Y (approx.)": "Y 宽度（约）"
 }

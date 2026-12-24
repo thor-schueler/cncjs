@@ -809,5 +809,21 @@
   "Test the Probe": "Probu test et",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Proba elinizle dokunun. Prob tekrar serbest kaldığında makro devam eder.",
   "Touch the probe by hand and check that it triggers.": "Proba elinizle dokunun ve tetiklendiğini kontrol edin.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Adı değiştirirseniz bu rutini çalıştıran makrolarda (%probe) da yeni ad kullanılmalıdır."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Adı değiştirirseniz bu rutini çalıştıran makrolarda (%probe) da yeni ad kullanılmalıdır.",
+  "Boss": "Çıkıntı",
+  "Start above the middle of the boss, just above its top.": "Çıkıntının ortasının üzerinde, üst yüzeyinin hemen üstünde başlayın.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "Prob iş parçasının üzerinden dışarı gider ve yanında aşağı iner. Orada bağlama pabucu gibi bir engel olmamalıdır.",
+  "Clearance": "Yan boşluk",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "Probun çıkıntının ne kadar yanında aşağı ineceği. Çapınızın eksik olabileceği miktardan fazlasını girin, yoksa prob çıkıntının üzerine iner.",
+  "Depth": "Derinlik",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Probun başladığı yükseklikten çıkıntının yanında ne kadar ineceği. Üst kenarın altına ulaşmalı, ama alttakine dokunmamalıdır.",
+  "X or Y alone finds the middle of a slot and its width.": "Yalnızca X veya Y, bir kanalın ortasını ve genişliğini bulur.",
+  "X or Y alone finds the middle of a web and its width.": "Yalnızca X veya Y, bir kaburganın ortasını ve genişliğini bulur.",
+  "Width": "Genişlik",
+  "Width (approx.)": "Genişlik (yakl.)",
+  "Shape": "Şekil",
+  "Round": "Yuvarlak",
+  "Rectangular": "Dikdörtgen",
+  "Width X (approx.)": "Genişlik X (yakl.)",
+  "Width Y (approx.)": "Genişlik Y (yakl.)"
 }

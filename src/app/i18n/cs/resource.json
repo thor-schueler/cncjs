@@ -811,5 +811,21 @@
   "Test the Probe": "Otestovat sondu",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Dotkněte se sondy rukou. Makro pokračuje, jakmile je sonda znovu volná.",
   "Touch the probe by hand and check that it triggers.": "Dotkněte se sondy rukou a zkontrolujte, že sepne.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Pokud název změníte, makra, která tuto rutinu spouštějí (%probe), potřebují nový název."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Pokud název změníte, makra, která tuto rutinu spouštějí (%probe), potřebují nový název.",
+  "Boss": "Čep",
+  "Start above the middle of the boss, just above its top.": "Začněte nad středem čepu, těsně nad jeho horní plochou.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "Sonda přejede nad obrobkem ven a vedle něj sjede dolů. Nesmí tam nic překážet, například upínka.",
+  "Clearance": "Boční odstup",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "Jak daleko vedle čepu sonda sjede dolů. Zadejte více, než o kolik může být váš průměr příliš malý, jinak sonda sjede na čep.",
+  "Depth": "Hloubka",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Jak hluboko sonda vedle čepu sjede od výšky, ve které začíná. Musí se dostat pod horní hranu, ale nesmí se dotknout toho, co je pod ní.",
+  "X or Y alone finds the middle of a slot and its width.": "Samotné X nebo Y najde střed drážky a její šířku.",
+  "X or Y alone finds the middle of a web and its width.": "Samotné X nebo Y najde střed žebra a jeho šířku.",
+  "Width": "Šířka",
+  "Width (approx.)": "Šířka (přibl.)",
+  "Shape": "Tvar",
+  "Round": "Kruhový",
+  "Rectangular": "Obdélníkový",
+  "Width X (approx.)": "Šířka X (přibl.)",
+  "Width Y (approx.)": "Šířka Y (přibl.)"
 }

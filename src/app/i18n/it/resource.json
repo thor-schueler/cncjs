@@ -810,5 +810,21 @@
   "Test the Probe": "Prova della sonda",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Toccare la sonda con la mano. La macro continua quando la sonda è di nuovo libera.",
   "Touch the probe by hand and check that it triggers.": "Toccare la sonda con la mano e verificare che scatti.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Se si cambia il nome, le macro che eseguono questa routine (%probe) devono usare quello nuovo."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Se si cambia il nome, le macro che eseguono questa routine (%probe) devono usare quello nuovo.",
+  "Boss": "Perno",
+  "Start above the middle of the boss, just above its top.": "Iniziare sopra il centro del perno, appena sopra la sua faccia superiore.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "La sonda passa sopra il pezzo e scende di fianco. Lì non deve esserci nulla in mezzo, ad esempio una staffa.",
+  "Clearance": "Distanza laterale",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "A quale distanza dal perno scende la sonda. Inserire più di quanto il diametro potrebbe essere troppo piccolo, altrimenti la sonda scende sul perno.",
+  "Depth": "Profondità",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Di quanto scende la sonda accanto al perno, dall'altezza di partenza. Deve arrivare sotto il bordo superiore, ma non toccare ciò che si trova sotto.",
+  "X or Y alone finds the middle of a slot and its width.": "Solo X o solo Y trova il centro di una cava e la sua larghezza.",
+  "X or Y alone finds the middle of a web and its width.": "Solo X o solo Y trova il centro di una nervatura e la sua larghezza.",
+  "Width": "Larghezza",
+  "Width (approx.)": "Larghezza (circa)",
+  "Shape": "Forma",
+  "Round": "Rotonda",
+  "Rectangular": "Rettangolare",
+  "Width X (approx.)": "Larghezza X (circa)",
+  "Width Y (approx.)": "Larghezza Y (circa)"
 }

@@ -809,5 +809,21 @@
   "Test the Probe": "Peiler testen",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Raak de peiler met de hand aan. De macro gaat verder zodra de peiler weer vrij is.",
   "Touch the probe by hand and check that it triggers.": "Raak de peiler met de hand aan en controleer of hij reageert.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Macro's die deze routine uitvoeren (%probe) hebben de nieuwe naam nodig als u die wijzigt."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Macro's die deze routine uitvoeren (%probe) hebben de nieuwe naam nodig als u die wijzigt.",
+  "Boss": "Nok",
+  "Start above the middle of the boss, just above its top.": "Begin boven het midden van de nok, net boven de bovenkant.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "De peiler gaat over het werkstuk naar buiten en ernaast omlaag. Daar mag niets in de weg zitten, zoals een klem.",
+  "Clearance": "Zijafstand",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "Hoe ver naast de nok de peiler omlaag gaat. Voer meer in dan uw diameter te klein kan zijn, anders gaat de peiler op de nok omlaag.",
+  "Depth": "Diepte",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Hoe ver de peiler naast de nok omlaag gaat, vanaf de beginhoogte. Hij moet onder de bovenrand komen, maar niet raken wat eronder ligt.",
+  "X or Y alone finds the middle of a slot and its width.": "Alleen X of Y vindt het midden van een sleuf en de breedte.",
+  "X or Y alone finds the middle of a web and its width.": "Alleen X of Y vindt het midden van een rib en de breedte.",
+  "Width": "Breedte",
+  "Width (approx.)": "Breedte (ca.)",
+  "Shape": "Vorm",
+  "Round": "Rond",
+  "Rectangular": "Rechthoekig",
+  "Width X (approx.)": "Breedte X (ca.)",
+  "Width Y (approx.)": "Breedte Y (ca.)"
 }

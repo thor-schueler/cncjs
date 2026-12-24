@@ -808,5 +808,21 @@
   "Test the Probe": "測試探針",
   "Touch the probe by hand. The macro continues once the probe is free again.": "請用手觸碰探針。探針放開後，巨集將繼續執行。",
   "Touch the probe by hand and check that it triggers.": "請用手觸碰探針，並確認其能夠觸發。",
-  "Macros that run this routine (%probe) need the new name if you change it.": "如果變更名稱，執行此探測程序的巨集 (%probe) 也需要使用新名稱。"
+  "Macros that run this routine (%probe) need the new name if you change it.": "如果變更名稱，執行此探測程序的巨集 (%probe) 也需要使用新名稱。",
+  "Boss": "凸台",
+  "Start above the middle of the boss, just above its top.": "從凸台中心上方、略高於其頂面處開始。",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "探針在工件上方向外移動，然後在其旁邊下降。路徑上不能有壓板等障礙物。",
+  "Clearance": "側向間距",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "探針在凸台旁邊多遠處下降。請輸入大於直徑可能偏小的量，否則探針會落在凸台上。",
+  "Depth": "深度",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "探針從起始高度在凸台旁邊下降的距離。必須低於上邊緣，但不能碰到下方的物體。",
+  "X or Y alone finds the middle of a slot and its width.": "僅用 X 或 Y 可找到槽的中點及其寬度。",
+  "X or Y alone finds the middle of a web and its width.": "僅用 X 或 Y 可找到凸筋的中點及其寬度。",
+  "Width": "寬度",
+  "Width (approx.)": "寬度（約）",
+  "Shape": "形狀",
+  "Round": "圓形",
+  "Rectangular": "矩形",
+  "Width X (approx.)": "X 寬度（約）",
+  "Width Y (approx.)": "Y 寬度（約）"
 }

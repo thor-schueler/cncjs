@@ -810,5 +810,21 @@
   "Test the Probe": "Testar a sonda",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Toque na sonda com a mão. A macro continua assim que a sonda estiver livre novamente.",
   "Touch the probe by hand and check that it triggers.": "Toque na sonda com a mão e verifique se ela dispara.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Se você alterar o nome, as macros que executam esta rotina (%probe) precisam do novo nome."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Se você alterar o nome, as macros que executam esta rotina (%probe) precisam do novo nome.",
+  "Boss": "Ressalto",
+  "Start above the middle of the boss, just above its top.": "Comece acima do centro do ressalto, logo acima do topo.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "A sonda passa por cima da peça e desce ao lado dela. Nada pode estar no caminho, como um grampo.",
+  "Clearance": "Afastamento",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "A que distância do ressalto a sonda desce. Insira mais do que o seu diâmetro pode estar pequeno demais, ou a sonda descerá sobre o ressalto.",
+  "Depth": "Profundidade",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Quanto a sonda desce ao lado do ressalto, a partir da altura em que começa. Ela deve ficar abaixo da borda superior, sem tocar no que está embaixo.",
+  "X or Y alone finds the middle of a slot and its width.": "Só X ou só Y encontra o meio de um rasgo e sua largura.",
+  "X or Y alone finds the middle of a web and its width.": "Só X ou só Y encontra o meio de uma nervura e sua largura.",
+  "Width": "Largura",
+  "Width (approx.)": "Largura (aprox.)",
+  "Shape": "Forma",
+  "Round": "Redonda",
+  "Rectangular": "Retangular",
+  "Width X (approx.)": "Largura X (aprox.)",
+  "Width Y (approx.)": "Largura Y (aprox.)"
 }

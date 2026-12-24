@@ -810,5 +810,21 @@
   "Test the Probe": "Tester le palpeur",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Touchez le palpeur à la main. La macro continue dès que le palpeur est de nouveau libre.",
   "Touch the probe by hand and check that it triggers.": "Touchez le palpeur à la main et vérifiez qu'il se déclenche.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Si vous changez le nom, les macros qui exécutent cette routine (%probe) doivent utiliser le nouveau."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Si vous changez le nom, les macros qui exécutent cette routine (%probe) doivent utiliser le nouveau.",
+  "Boss": "Bossage",
+  "Start above the middle of the boss, just above its top.": "Commencez au-dessus du centre du bossage, juste au-dessus de sa face supérieure.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "Le palpeur passe au-dessus de la pièce, puis descend à côté. Rien ne doit s'y trouver sur son passage, par exemple une bride.",
+  "Clearance": "Dégagement",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "Distance à côté du bossage où le palpeur descend. Entrez plus que la valeur dont votre diamètre pourrait être trop petit, sinon le palpeur descend sur le bossage.",
+  "Depth": "Profondeur",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Distance de descente du palpeur à côté du bossage, depuis sa hauteur de départ. Il doit passer sous l'arête supérieure, sans toucher ce qui se trouve en dessous.",
+  "X or Y alone finds the middle of a slot and its width.": "X ou Y seul trouve le milieu d'une rainure et sa largeur.",
+  "X or Y alone finds the middle of a web and its width.": "X ou Y seul trouve le milieu d'une nervure et sa largeur.",
+  "Width": "Largeur",
+  "Width (approx.)": "Largeur (env.)",
+  "Shape": "Forme",
+  "Round": "Rond",
+  "Rectangular": "Rectangulaire",
+  "Width X (approx.)": "Largeur X (env.)",
+  "Width Y (approx.)": "Largeur Y (env.)"
 }

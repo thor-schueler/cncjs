@@ -809,5 +809,21 @@
   "Test the Probe": "Test sonden",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Berør sonden for hånd. Makroen fortsetter når sonden er fri igjen.",
   "Touch the probe by hand and check that it triggers.": "Berør sonden for hånd og kontroller at den utløses.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Makroer som kjører denne rutinen (%probe), trenger det nye navnet hvis du endrer det."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Makroer som kjører denne rutinen (%probe), trenger det nye navnet hvis du endrer det.",
+  "Boss": "Tapp",
+  "Start above the middle of the boss, just above its top.": "Start over midten av tappen, like over toppen.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "Sonden går ut over arbeidsstykket og ned ved siden av det. Ingenting må være i veien der, for eksempel en klemme.",
+  "Clearance": "Sideavstand",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "Hvor langt ved siden av tappen sonden går ned. Angi mer enn diameteren kan være for liten, ellers går sonden ned på tappen.",
+  "Depth": "Dybde",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Hvor langt sonden går ned ved siden av tappen, fra høyden der den starter. Den må komme under overkanten, men ikke berøre det som er under.",
+  "X or Y alone finds the middle of a slot and its width.": "Bare X eller Y finner midten av et spor og bredden.",
+  "X or Y alone finds the middle of a web and its width.": "Bare X eller Y finner midten av et steg og bredden.",
+  "Width": "Bredde",
+  "Width (approx.)": "Bredde (ca.)",
+  "Shape": "Form",
+  "Round": "Rund",
+  "Rectangular": "Rektangulær",
+  "Width X (approx.)": "Bredde X (ca.)",
+  "Width Y (approx.)": "Bredde Y (ca.)"
 }

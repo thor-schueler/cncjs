@@ -808,5 +808,21 @@
   "Test the Probe": "プローブをテスト",
   "Touch the probe by hand. The macro continues once the probe is free again.": "プローブに手で触れてください。プローブが離れると、マクロが続行します。",
   "Touch the probe by hand and check that it triggers.": "プローブに手で触れて、反応することを確認してください。",
-  "Macros that run this routine (%probe) need the new name if you change it.": "名前を変更する場合、このルーチンを実行するマクロ (%probe) も新しい名前にする必要があります。"
+  "Macros that run this routine (%probe) need the new name if you change it.": "名前を変更する場合、このルーチンを実行するマクロ (%probe) も新しい名前にする必要があります。",
+  "Boss": "ボス",
+  "Start above the middle of the boss, just above its top.": "ボスの中央の上、上面のすぐ上から開始してください。",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "プローブはワークの上を外側へ移動し、その横で下降します。クランプなど、途中に障害物がないようにしてください。",
+  "Clearance": "横の間隔",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "プローブがボスの横のどれだけ離れた位置で下降するか。直径が実際より小さい可能性のある量より大きい値を入力してください。そうしないと、プローブがボスの上に下降します。",
+  "Depth": "深さ",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "開始時の高さから、プローブがボスの横でどれだけ下降するか。上端より下に届き、下にあるものには触れない値にしてください。",
+  "X or Y alone finds the middle of a slot and its width.": "X または Y だけで、溝の中央と幅を測定します。",
+  "X or Y alone finds the middle of a web and its width.": "X または Y だけで、リブの中央と幅を測定します。",
+  "Width": "幅",
+  "Width (approx.)": "幅（約）",
+  "Shape": "形状",
+  "Round": "円形",
+  "Rectangular": "長方形",
+  "Width X (approx.)": "幅 X（約）",
+  "Width Y (approx.)": "幅 Y（約）"
 }

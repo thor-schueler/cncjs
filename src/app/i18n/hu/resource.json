@@ -809,5 +809,21 @@
   "Test the Probe": "Tapintó tesztelése",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Érintse meg a tapintót kézzel. A makró folytatódik, amint a tapintó ismét szabad.",
   "Touch the probe by hand and check that it triggers.": "Érintse meg a tapintót kézzel, és ellenőrizze, hogy jelez-e.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Ha módosítja a nevet, a rutint futtató makrókban (%probe) is az új nevet kell megadni."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Ha módosítja a nevet, a rutint futtató makrókban (%probe) is az új nevet kell megadni.",
+  "Boss": "Csap",
+  "Start above the middle of the boss, just above its top.": "Kezdjen a csap közepe fölött, közvetlenül a teteje felett.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "A tapintó a munkadarab fölött kifelé mozog, majd mellette lemegy. Ott semmi sem lehet az útjában, például leszorító.",
+  "Clearance": "Oldaltávolság",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "Milyen messze a csap mellett megy le a tapintó. Adjon meg többet, mint amennyivel az átmérő túl kicsi lehet, különben a tapintó a csapra megy le.",
+  "Depth": "Mélység",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Mennyit megy le a tapintó a csap mellett a kezdőmagasságtól. A felső él alá kell érnie, de nem érintheti azt, ami alatta van.",
+  "X or Y alone finds the middle of a slot and its width.": "Csak X vagy csak Y egy horony közepét és szélességét adja meg.",
+  "X or Y alone finds the middle of a web and its width.": "Csak X vagy csak Y egy borda közepét és szélességét adja meg.",
+  "Width": "Szélesség",
+  "Width (approx.)": "Szélesség (kb.)",
+  "Shape": "Alak",
+  "Round": "Kerek",
+  "Rectangular": "Téglalap",
+  "Width X (approx.)": "Szélesség X (kb.)",
+  "Width Y (approx.)": "Szélesség Y (kb.)"
 }

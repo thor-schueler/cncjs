@@ -811,5 +811,21 @@
   "Test the Probe": "Проверка щупа",
   "Touch the probe by hand. The macro continues once the probe is free again.": "Коснитесь щупа рукой. Макрос продолжится, как только щуп снова освободится.",
   "Touch the probe by hand and check that it triggers.": "Коснитесь щупа рукой и убедитесь, что он срабатывает.",
-  "Macros that run this routine (%probe) need the new name if you change it.": "Если изменить название, его нужно изменить и в макросах, которые запускают эту программу измерения (%probe)."
+  "Macros that run this routine (%probe) need the new name if you change it.": "Если изменить название, его нужно изменить и в макросах, которые запускают эту программу измерения (%probe).",
+  "Boss": "Бобышка",
+  "Start above the middle of the boss, just above its top.": "Начните над центром бобышки, чуть выше её верхней грани.",
+  "The probe moves out over the workpiece and goes down beside it. Nothing may be in its way there, such as a clamp.": "Щуп проходит над заготовкой наружу и опускается рядом с ней. Там ничего не должно мешать, например прижим.",
+  "Clearance": "Боковой отступ",
+  "How far beside the boss the probe goes down. Enter more than your diameter could be too small, or the probe goes down onto the boss.": "На каком расстоянии от бобышки опускается щуп. Введите больше, чем может быть занижен диаметр, иначе щуп опустится на бобышку.",
+  "Depth": "Глубина",
+  "How far the probe goes down beside the boss, from the height where it starts. It must reach below the top edge, but not touch what is underneath.": "Насколько щуп опускается рядом с бобышкой от начальной высоты. Он должен опуститься ниже верхней кромки, но не касаться того, что под ним.",
+  "X or Y alone finds the middle of a slot and its width.": "Только X или только Y находит середину паза и его ширину.",
+  "X or Y alone finds the middle of a web and its width.": "Только X или только Y находит середину ребра и его ширину.",
+  "Width": "Ширина",
+  "Width (approx.)": "Ширина (прибл.)",
+  "Shape": "Форма",
+  "Round": "Круглая",
+  "Rectangular": "Прямоугольная",
+  "Width X (approx.)": "Ширина X (прибл.)",
+  "Width Y (approx.)": "Ширина Y (прибл.)"
 }
