@@ -9,6 +9,24 @@ import {
   ERR_INTERNAL_SERVER_ERROR
 } from '../constants';
 
+// The monitor tags its errors with a `code`; anything else is unexpected and
+// becomes a 500.
+const statusForError = (err) => {
+  switch (err && err.code) {
+  case 'ENOTCONFIGURED':
+  case 'EINVALIDNAME':
+  case 'ENOTFILE':
+    return ERR_BAD_REQUEST;
+  case 'ENOENT':
+    return ERR_NOT_FOUND;
+  case 'EEXIST':
+    return ERR_CONFLICT;
+  case 'EPARTIAL':
+  default:
+    return ERR_INTERNAL_SERVER_ERROR;
+  }
+};
+
 export const getStatus = (req, res) => {
   res.send({ configured: monitor.isConfigured() });
 };
@@ -25,15 +43,14 @@ export const readFile = (req, res) => {
 
   monitor.readFile(file, (err, data) => {
     if (err) {
-      if (err.code === 'ENOENT') {
-        res.status(ERR_NOT_FOUND).send({
-          msg: 'File not found'
-        });
-      } else {
-        res.status(ERR_INTERNAL_SERVER_ERROR).send({
-          msg: 'Failed reading file'
-        });
+      const status = statusForError(err);
+      let msg = err.message;
+      if (status === ERR_NOT_FOUND) {
+        msg = 'File not found';
+      } else if (status === ERR_INTERNAL_SERVER_ERROR) {
+        msg = 'Failed reading file';
       }
+      res.status(status).send({ msg });
       return;
     }
 
@@ -91,24 +108,6 @@ export const writeFile = (req, res) => {
   }
 
   monitor.writeFile(file, req.body.data || '', done);
-};
-
-// The monitor tags its errors with a `code`; anything else is unexpected and
-// becomes a 500.
-const statusForError = (err) => {
-  switch (err && err.code) {
-  case 'ENOTCONFIGURED':
-  case 'EINVALIDNAME':
-  case 'ENOTFILE':
-    return ERR_BAD_REQUEST;
-  case 'ENOENT':
-    return ERR_NOT_FOUND;
-  case 'EEXIST':
-    return ERR_CONFLICT;
-  case 'EPARTIAL':
-  default:
-    return ERR_INTERNAL_SERVER_ERROR;
-  }
 };
 
 export const renameFile = (req, res) => {

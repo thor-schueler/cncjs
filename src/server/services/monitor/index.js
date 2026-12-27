@@ -1,13 +1,52 @@
+import crypto from 'crypto';
 import { EventEmitter } from 'events';
 import fs from 'fs';
 import path from 'path';
-import { pipeline, Transform } from 'stream';
+import { pipeline, Readable, Transform } from 'stream';
 import minimatch from 'minimatch';
 import FSMonitor from './FSMonitor';
 
 const monitor = new FSMonitor();
 
 const emitter = new EventEmitter();
+
+// Errors carry a `code` so the API layer can map them to a status without
+// matching on message text.
+const failure = (code, message) => {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+};
+
+/**
+ * @brief Resolves a path given relative to the watch directory, such as `parts/bracket/op1.nc`.
+ *   The check works on the path only: a symbolic link inside the watch directory is accepted,
+ *   because linking in a folder from elsewhere is a deliberate choice of whoever set it up.
+ * @param root - the watch directory
+ * @param relativePath - path relative to the watch directory, with or without a leading `./`; an
+ *   empty path stands for the watch directory itself
+ * @return the absolute path, or null if the given path is not valid, is itself absolute, or leads
+ *   outside the watch directory
+ */
+const resolvePathInRoot = (root, relativePath) => {
+  if (typeof relativePath !== 'string' || relativePath.includes('\0')) {
+    return null;
+  }
+  // Checked on its own: an absolute path that happens to point into the watch directory would
+  // pass the check below.
+  if (path.isAbsolute(relativePath)) {
+    return null;
+  }
+  const base = path.resolve(root);
+  const resolved = path.resolve(base, relativePath);
+  const fromBase = path.relative(base, resolved);
+  // `path.relative()` returns an absolute path for another drive on Windows. A file name may
+  // itself start with two dots, so only a leading `..` component means outside.
+  if (path.isAbsolute(fromBase) || fromBase.split(path.sep)[0] === '..') {
+    return null;
+  }
+  return resolved;
+};
 
 const start = ({ watchDirectory }) => {
   monitor.watch(watchDirectory);
@@ -77,34 +116,27 @@ const getFiles = (searchPath) => {
     });
 };
 
+/**
+ * @brief Reads a text file from the watch directory or one of its subfolders.
+ * @param file - path relative to the watch directory
+ * @param callback - called with (err, data); err.code is ENOTCONFIGURED without a watch directory
+ *   and EINVALIDNAME for a path that is absolute or leads outside it
+ */
 const readFile = (file, callback) => {
-  const root = monitor.root;
-  file = path.join(root, file);
-
-  fs.readFile(file, 'utf8', callback);
-};
-
-const writeFile = (file, data, callback) => {
   const root = monitor.root;
 
   if (!root) {
-    callback(new Error('Watch directory is not configured'));
+    callback(failure('ENOTCONFIGURED', 'Watch directory is not configured'));
     return;
   }
 
-  // Strip any directory components to prevent writing outside of the watched directory
-  const filename = path.basename(file);
-  const target = path.join(root, filename);
+  const target = resolvePathInRoot(root, file);
+  if (!target) {
+    callback(failure('EINVALIDNAME', 'Invalid file path'));
+    return;
+  }
 
-  fs.writeFile(target, data, 'utf8', callback);
-};
-
-// Errors carry a `code` so the API layer can map them to a status without
-// matching on message text.
-const failure = (code, message) => {
-  const err = new Error(message);
-  err.code = code;
-  return err;
+  fs.readFile(target, 'utf8', callback);
 };
 
 // Resolve a name to a path inside the watch directory, or null if it does not
@@ -298,6 +330,11 @@ const createLimitStream = (maxFileSize) => {
 // and reports a client that disconnects mid-upload as a premature close. The
 // temporary file is removed on any of those, so a failed or abandoned upload
 // leaves nothing behind.
+//
+// The temporary name is random and claimed exclusively (`wx`). A name built from
+// the pid and the clock can be prepared in advance by anything that can write
+// into the watch directory: a symbolic link at that path would send the upload
+// outside. A path that already exists is refused instead, and left alone.
 const writeStream = (file, readable, { maxFileSize = Infinity } = {}, callback) => {
   const root = monitor.root;
 
@@ -309,32 +346,51 @@ const writeStream = (file, readable, { maxFileSize = Infinity } = {}, callback) 
   // Strip any directory components to prevent writing outside of the watched directory
   const filename = path.basename(file);
   const target = path.join(root, filename);
-  const temp = path.join(root, `.${filename}.${process.pid}.${Date.now()}.tmp`);
+  const temp = path.join(root, `.${filename}.${crypto.randomBytes(16).toString('hex')}.tmp`);
 
-  pipeline(
-    readable,
-    createLimitStream(maxFileSize),
-    fs.createWriteStream(temp),
-    (err) => {
-      if (err) {
-        fs.unlink(temp, () => {
-          callback(err);
-        });
-        return;
-      }
+  fs.open(temp, 'wx', (openErr, fd) => {
+    if (openErr) {
+      callback(openErr);
+      return;
+    }
 
-      fs.rename(temp, target, (renameErr) => {
-        if (renameErr) {
+    pipeline(
+      readable,
+      createLimitStream(maxFileSize),
+      fs.createWriteStream(temp, { fd }),
+      (err) => {
+        if (err) {
           fs.unlink(temp, () => {
-            callback(renameErr);
+            callback(err);
           });
           return;
         }
 
-        callback(null);
-      });
-    }
-  );
+        fs.rename(temp, target, (renameErr) => {
+          if (renameErr) {
+            fs.unlink(temp, () => {
+              callback(renameErr);
+            });
+            return;
+          }
+
+          callback(null);
+        });
+      }
+    );
+  });
+};
+
+/**
+ * @brief Writes a text file into the watch directory, replacing a file of the same name. The data
+ *   goes through the same temporary file as an upload: writing straight to the file would follow
+ *   a symbolic link, or change the other names of a hard link, outside the watch directory.
+ * @param file - file name; directory components are stripped
+ * @param data - the text to write
+ * @param callback - called with an error, or null when the file is in place
+ */
+const writeFile = (file, data, callback) => {
+  writeStream(file, Readable.from([data]), {}, callback);
 };
 
 const on = (...args) => {

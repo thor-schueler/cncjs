@@ -1,11 +1,12 @@
 /* eslint-env jest */
 import monitor from '../../services/monitor';
-import { writeFile } from '../api.watch';
+import { readFile, writeFile } from '../api.watch';
 
 // babel-jest hoists this above the imports above.
 jest.mock('../../services/monitor', () => ({
   __esModule: true,
   default: {
+    readFile: jest.fn(),
     writeFile: jest.fn((file, data, callback) => callback(null)),
     writeStream: jest.fn((file, readable, options, callback) => callback(null))
   }
@@ -107,5 +108,33 @@ describe('api.watch writeFile', () => {
     const json = makeRes();
     writeFile(makeReq({ contentType: 'application/json', body: { data: 'G0 X1' } }), json);
     expect(json.statusCode).toEqual(400);
+  });
+});
+
+describe('api.watch readFile', () => {
+  const readWith = (err, data) => {
+    monitor.readFile.mockImplementationOnce((file, callback) => callback(err, data));
+    const res = makeRes();
+    readFile(makeReq({ query: { file: 'parts/op1.nc' } }), res);
+    return res;
+  };
+  const errorWith = (code, message) => Object.assign(new Error(message), { code });
+
+  test('answers with the file', () => {
+    const res = readWith(null, 'G0 X1');
+    expect(res.statusCode).toEqual(200);
+    expect(res.payload).toEqual({ file: 'parts/op1.nc', data: 'G0 X1' });
+  });
+
+  test.each([
+    ['EINVALIDNAME', 'Invalid file path', 400, 'Invalid file path'],
+    ['ENOTCONFIGURED', 'Watch directory is not configured', 400, 'Watch directory is not configured'],
+    // System errors carry the full path on the server, which stays out of the answer.
+    ['ENOENT', 'ENOENT: no such file, open \'/home/pi/watch/x\'', 404, 'File not found'],
+    ['EACCES', 'EACCES: permission denied, open \'/home/pi/watch/x\'', 500, 'Failed reading file'],
+  ])('answers %s without revealing a server path', (code, message, status, msg) => {
+    const res = readWith(errorWith(code, message));
+    expect(res.statusCode).toEqual(status);
+    expect(res.payload).toEqual({ msg });
   });
 });
