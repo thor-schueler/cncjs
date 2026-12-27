@@ -16,6 +16,7 @@ const statusForError = (err) => {
   case 'ENOTCONFIGURED':
   case 'EINVALIDNAME':
   case 'ENOTFILE':
+  case 'ENOTDIR':
     return ERR_BAD_REQUEST;
   case 'ENOENT':
     return ERR_NOT_FOUND;
@@ -31,11 +32,18 @@ export const getStatus = (req, res) => {
   res.send({ configured: monitor.isConfigured() });
 };
 
-export const getFiles = (req, res) => {
+export const getFiles = async (req, res) => {
   const path = req.body.path || req.query.path || '';
-  const files = monitor.getFiles(path);
 
-  res.send({ path: path, files: files });
+  try {
+    const files = await monitor.getFiles(path);
+    res.send({ path: path, files: files });
+  } catch (err) {
+    const status = statusForError(err);
+    res.status(status).send({
+      msg: status === ERR_INTERNAL_SERVER_ERROR ? 'Failed listing folder' : err.message
+    });
+  }
 };
 
 export const readFile = (req, res) => {

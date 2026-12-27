@@ -1,11 +1,12 @@
 /* eslint-env jest */
 import monitor from '../../services/monitor';
-import { readFile, writeFile } from '../api.watch';
+import { getFiles, readFile, writeFile } from '../api.watch';
 
 // babel-jest hoists this above the imports above.
 jest.mock('../../services/monitor', () => ({
   __esModule: true,
   default: {
+    getFiles: jest.fn(),
     readFile: jest.fn(),
     writeFile: jest.fn((file, data, callback) => callback(null)),
     writeStream: jest.fn((file, readable, options, callback) => callback(null))
@@ -134,6 +135,41 @@ describe('api.watch readFile', () => {
     ['EACCES', 'EACCES: permission denied, open \'/home/pi/watch/x\'', 500, 'Failed reading file'],
   ])('answers %s without revealing a server path', (code, message, status, msg) => {
     const res = readWith(errorWith(code, message));
+    expect(res.statusCode).toEqual(status);
+    expect(res.payload).toEqual({ msg });
+  });
+});
+
+describe('api.watch getFiles', () => {
+  const listWith = async (result, request = { query: { path: 'parts' } }) => {
+    monitor.getFiles.mockImplementationOnce(() => result);
+    const res = makeRes();
+    await getFiles(makeReq(request), res);
+    return res;
+  };
+  const errorWith = (code, message) => Object.assign(new Error(message), { code });
+
+  test('answers with the folder and its entries', async () => {
+    const files = [{ name: 'op1.nc', type: 'f' }];
+    const res = await listWith(Promise.resolve(files));
+    expect(monitor.getFiles).toHaveBeenLastCalledWith('parts');
+    expect(res.statusCode).toEqual(200);
+    expect(res.payload).toEqual({ path: 'parts', files });
+  });
+
+  test('lists the watch directory itself when no path is given', async () => {
+    const res = await listWith(Promise.resolve([]), {});
+    expect(monitor.getFiles).toHaveBeenLastCalledWith('');
+    expect(res.payload).toEqual({ path: '', files: [] });
+  });
+
+  test.each([
+    ['EINVALIDNAME', 'Invalid folder path', 400, 'Invalid folder path'],
+    ['ENOTDIR', 'Not a folder', 400, 'Not a folder'],
+    ['ENOENT', 'Folder not found', 404, 'Folder not found'],
+    ['EACCES', 'EACCES: permission denied, scandir \'/home/pi/watch/x\'', 500, 'Failed listing folder'],
+  ])('answers %s without revealing a server path', async (code, message, status, msg) => {
+    const res = await listWith(Promise.reject(errorWith(code, message)));
     expect(res.statusCode).toEqual(status);
     expect(res.payload).toEqual({ msg });
   });

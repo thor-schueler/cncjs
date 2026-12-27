@@ -3,7 +3,6 @@ import { EventEmitter } from 'events';
 import fs from 'fs';
 import path from 'path';
 import { pipeline, Readable, Transform } from 'stream';
-import minimatch from 'minimatch';
 import FSMonitor from './FSMonitor';
 
 const monitor = new FSMonitor();
@@ -68,52 +67,94 @@ const stop = () => {
 
 const isConfigured = () => Boolean(monitor.root);
 
-const getFiles = (searchPath) => {
-  const root = path.normalize(monitor.root);
-  const files = Object.keys(monitor.files);
-  const pattern = path.join(root, searchPath, '*');
+/**
+ * @brief Tells what kind of entry a stat result describes.
+ * @param stats - the result of `fs.stat()`, which follows symbolic links
+ * @return 'f' for a file, 'd' for a folder, 'b', 'c', 'p' or 's' for a block device, character
+ *   device, FIFO or socket, or '' for anything else
+ */
+const getEntryType = (stats) => {
+  if (stats.isFile()) {
+    return 'f';
+  }
+  if (stats.isDirectory()) {
+    return 'd';
+  }
+  if (stats.isBlockDevice()) {
+    return 'b';
+  }
+  if (stats.isCharacterDevice()) {
+    return 'c';
+  }
+  if (stats.isFIFO()) {
+    return 'p';
+  }
+  if (stats.isSocket()) {
+    return 's';
+  }
+  return '';
+};
 
-  if (!root || pattern.indexOf(root) !== 0) {
+/**
+ * @brief Describes one entry of a folder.
+ * @param folder - absolute path of the folder
+ * @param name - name of the entry
+ * @return a promise of { name, type, size, atime, mtime, ctime }, or of null if the entry cannot
+ *   be examined: it was removed after the folder was read, or is a link that leads nowhere
+ */
+const describeEntry = async (folder, name) => {
+  try {
+    const stats = await fs.promises.stat(path.join(folder, name));
+    return {
+      name,
+      type: getEntryType(stats),
+      size: stats.size,
+      atime: stats.atime,
+      mtime: stats.mtime,
+      ctime: stats.ctime
+    };
+  } catch (err) {
+    return null;
+  }
+};
+
+/**
+ * @brief Lists one folder of the watch directory as it is on disk now. Names starting with a dot
+ *   are left out; that includes the temporary file of an upload in progress.
+ * @param folder - path relative to the watch directory; an empty path is the watch directory itself
+ * @return a promise of the entries, see `describeEntry()`; empty without a watch directory. It
+ *   rejects with err.code EINVALIDNAME for a path that is absolute or leads outside the watch
+ *   directory, ENOENT for a missing folder and ENOTDIR for a path that is not a folder
+ */
+const getFiles = async (folder) => {
+  if (!monitor.root) {
     return [];
   }
 
-  return minimatch
-    .match(files, pattern, { matchBase: true })
-    .map(file => {
-      const stat = monitor.files[file] || {};
+  const target = resolvePathInRoot(monitor.root, folder);
+  if (!target) {
+    throw failure('EINVALIDNAME', 'Invalid folder path');
+  }
 
-      return {
-        name: path.basename(file),
-        type: (function() {
-          if (stat.isFile()) {
-            return 'f';
-          }
-          if (stat.isDirectory()) {
-            return 'd';
-          }
-          if (stat.isBlockDevice()) {
-            return 'b';
-          }
-          if (stat.isCharacterDevice()) {
-            return 'c';
-          }
-          if (stat.isSymbolicLink()) {
-            return 'l';
-          }
-          if (stat.isFIFO()) {
-            return 'p';
-          }
-          if (stat.isSocket()) {
-            return 's';
-          }
-          return '';
-        }()),
-        size: stat.size,
-        atime: stat.atime,
-        mtime: stat.mtime,
-        ctime: stat.ctime
-      };
-    });
+  let names;
+  try {
+    names = await fs.promises.readdir(target);
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      throw failure('ENOENT', 'Folder not found');
+    }
+    if (err.code === 'ENOTDIR') {
+      throw failure('ENOTDIR', 'Not a folder');
+    }
+    throw err;
+  }
+
+  const entries = await Promise.all(
+    names
+      .filter(name => !name.startsWith('.'))
+      .map(name => describeEntry(target, name))
+  );
+  return entries.filter(entry => entry !== null);
 };
 
 /**

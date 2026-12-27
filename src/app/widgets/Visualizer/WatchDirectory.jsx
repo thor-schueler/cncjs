@@ -398,8 +398,11 @@ class WatchDirectory extends PureComponent {
 
                       done(null, nodes);
                     })
-                    .catch((res) => {
-                      // Ignore error
+                    .catch((err) => {
+                      // The folder may have been removed meanwhile. The tree shows its loading
+                      // indicator until `done()` is called.
+                      log.error('Failed to list a folder of the watch directory:', err);
+                      done(err);
                     });
                 }}
                 rowRenderer={renderer}
