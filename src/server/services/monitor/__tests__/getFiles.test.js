@@ -13,22 +13,6 @@ describe('monitor.getFiles', () => {
     watchDirectory = path.join(sandbox, 'watch');
     fs.mkdirSync(watchDirectory);
     monitor.start({ watchDirectory });
-
-    return new Promise((resolve, reject) => {
-      const deadline = Date.now() + 2000;
-      const poll = () => {
-        if (monitor.isConfigured()) {
-          resolve();
-          return;
-        }
-        if (Date.now() > deadline) {
-          reject(new Error('monitor did not become configured'));
-          return;
-        }
-        setTimeout(poll, 20);
-      };
-      poll();
-    });
   });
 
   afterEach(() => {

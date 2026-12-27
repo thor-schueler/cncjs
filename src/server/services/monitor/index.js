@@ -3,6 +3,7 @@ import { EventEmitter } from 'events';
 import fs from 'fs';
 import path from 'path';
 import { pipeline, Readable, Transform } from 'stream';
+import debounce from 'lodash/debounce';
 import FSMonitor from './FSMonitor';
 
 const monitor = new FSMonitor();
@@ -47,22 +48,30 @@ const resolvePathInRoot = (root, relativePath) => {
   return resolved;
 };
 
+// Changes that have not been announced yet
+const changedFiles = new Set();
+
+// Writing one file or copying a folder causes many changes in a row, and every client reads the
+// folder again when it hears of one. So wait for a short pause, but not forever.
+const announceChanges = debounce(() => {
+  const files = [...changedFiles];
+  changedFiles.clear();
+  files.forEach(file => emitter.emit('change', { file }));
+}, 300, { maxWait: 2000 });
+
+monitor.on('change', (file) => {
+  changedFiles.add(file);
+  announceChanges();
+});
+
 const start = ({ watchDirectory }) => {
   monitor.watch(watchDirectory);
-
-  monitor.on('created', (file) => {
-    emitter.emit('change', { file });
-  });
-  monitor.on('changed', (file) => {
-    emitter.emit('change', { file });
-  });
-  monitor.on('removed', (file) => {
-    emitter.emit('change', { file });
-  });
 };
 
 const stop = () => {
   monitor.unwatch();
+  announceChanges.cancel();
+  changedFiles.clear();
 };
 
 const isConfigured = () => Boolean(monitor.root);

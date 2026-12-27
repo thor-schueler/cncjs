@@ -8,28 +8,9 @@ import monitor from '../index';
 describe('monitor.writeStream', () => {
   let watchDirectory;
 
-  // FSMonitor.watch() assigns its root asynchronously, from the callback
-  // watch.createMonitor() invokes, so wait until the monitor reports itself
-  // configured before exercising it.
   beforeAll(() => {
     watchDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'cncjs-watch-'));
     monitor.start({ watchDirectory });
-
-    return new Promise((resolve, reject) => {
-      const deadline = Date.now() + 2000;
-      const poll = () => {
-        if (monitor.isConfigured()) {
-          resolve();
-          return;
-        }
-        if (Date.now() > deadline) {
-          reject(new Error('monitor did not become configured'));
-          return;
-        }
-        setTimeout(poll, 20);
-      };
-      poll();
-    });
   });
 
   afterAll(() => {

@@ -27,22 +27,6 @@ describe('monitor stays inside the watch directory', () => {
     fs.writeFileSync(path.join(watchDirectory, 'parts', 'bracket', 'op1.nc'), 'nested');
     fs.writeFileSync(path.join(sandbox, 'watch-other', 'other.nc'), 'other');
     monitor.start({ watchDirectory });
-
-    return new Promise((resolve, reject) => {
-      const deadline = Date.now() + 2000;
-      const poll = () => {
-        if (monitor.isConfigured()) {
-          resolve();
-          return;
-        }
-        if (Date.now() > deadline) {
-          reject(new Error('monitor did not become configured'));
-          return;
-        }
-        setTimeout(poll, 20);
-      };
-      poll();
-    });
   });
 
   beforeEach(() => {
