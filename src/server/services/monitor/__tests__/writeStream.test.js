@@ -49,20 +49,6 @@ describe('monitor.writeStream', () => {
     });
   });
 
-  test('strips directory components from the file name', () => {
-    return new Promise((resolve, reject) => {
-      monitor.writeStream('../../escaped.nc', Readable.from(['G0\r\n']), {}, (err) => {
-        if (err) {
-          reject(err);
-          return;
-        }
-        expect(fs.existsSync(path.join(watchDirectory, 'escaped.nc'))).toBe(true);
-        expect(fs.existsSync(path.resolve(watchDirectory, '..', '..', 'escaped.nc'))).toBe(false);
-        resolve();
-      });
-    });
-  });
-
   // A streamed body is not bounded by body-parser, so the limit is the only
   // thing standing between an authenticated caller and the disk filling up.
   test('refuses a body larger than maxFileSize, leaving nothing behind', () => {

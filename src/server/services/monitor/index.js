@@ -149,13 +149,7 @@ const getFiles = async (folder) => {
   try {
     names = await fs.promises.readdir(target);
   } catch (err) {
-    if (err.code === 'ENOENT') {
-      throw failure('ENOENT', 'Folder not found');
-    }
-    if (err.code === 'ENOTDIR') {
-      throw failure('ENOTDIR', 'Not a folder');
-    }
-    throw err;
+    throw toPathError(err);
   }
 
   const entries = await Promise.all(
@@ -186,31 +180,76 @@ const readFile = (file, callback) => {
     return;
   }
 
-  fs.readFile(target, 'utf8', callback);
+  fs.readFile(target, 'utf8', (err, data) => {
+    if (err) {
+      callback(toFileError(err));
+      return;
+    }
+    callback(null, data);
+  });
 };
 
-// Resolve a name to a path inside the watch directory, or null if it does not
-// name a file directly inside it.
-//
-// `writeFile()` strips directory components with `path.basename()`, which is
-// right when creating a file: the caller gets the file they asked for, in the
-// only directory this service writes to. Renaming and deleting must refuse
-// instead, because the same silent correction would act on a *different*
-// existing file than the caller named — `../../program.nc` becoming
-// `program.nc` deletes the wrong file rather than failing.
-const resolveInRoot = (root, name) => {
-  if (!name || typeof name !== 'string' || name !== path.basename(name)) {
+/**
+ * @brief Resolves the path of a file to act on. The path is never corrected: dropping a part that
+ *   is not acceptable would act on a different file than the caller named.
+ * @param root - the watch directory
+ * @param file - path relative to the watch directory; it must end with the name of the file
+ * @return the absolute path, or null if the path is not valid, see `resolvePathInRoot()`
+ */
+const resolveFileInRoot = (root, file) => {
+  const target = resolvePathInRoot(root, file);
+  if (!target) {
     return null;
   }
-  const base = path.resolve(root);
-  const resolved = path.resolve(base, name);
-  if (path.dirname(resolved) !== base) {
-    return null;
-  }
-  return resolved;
+  const name = file.split(/[/\\]/).pop();
+  return ['', '.', '..'].includes(name) ? null : target;
 };
 
-// Stat a name inside the watch directory, rejecting anything that is not a
+/**
+ * @brief Resolves the path of a file to create. In addition to `resolveFileInRoot()`, it refuses a
+ *   backslash where that is not a separator. A path built on Windows, such as `parts\op1.nc`,
+ *   would otherwise become a file of that name in the wrong folder on Linux.
+ * @param root - the watch directory
+ * @param file - path relative to the watch directory
+ * @return the absolute path, or null if the path is not valid
+ */
+const resolveNewFileInRoot = (root, file) => {
+  const target = resolveFileInRoot(root, file);
+  return target && path.sep === '/' && file.includes('\\') ? null : target;
+};
+
+/**
+ * @brief Turns the system error for an unusable path into one that can be shown to the caller.
+ * @param err - an error of an operation on an entry of a folder
+ * @return an error with code ENOENT if the folder is missing, ENOTDIR if it is not a folder, or
+ *   EINVALIDNAME if a name in the path is too long; any other error unchanged
+ */
+const toPathError = (err) => {
+  if (err.code === 'ENOENT') {
+    return failure('ENOENT', 'Folder not found');
+  }
+  if (err.code === 'ENOTDIR') {
+    return failure('ENOTDIR', 'Not a folder');
+  }
+  if (err.code === 'ENAMETOOLONG') {
+    return failure('EINVALIDNAME', 'Name is too long');
+  }
+  return err;
+};
+
+/**
+ * @brief Does the same as `toPathError()` for an operation on an existing file. A folder on the way
+ *   that is missing, or is a file, means there is no such file either.
+ * @param err - an error of an operation on the file
+ * @return an error with code ENOENT or EINVALIDNAME; any other error unchanged
+ */
+const toFileError = (err) => {
+  return ['ENOENT', 'ENOTDIR'].includes(err.code)
+    ? failure('ENOENT', 'File not found')
+    : toPathError(err);
+};
+
+// Stat a file inside the watch directory, rejecting anything that is not a
 // plain file. Shared by rename and delete so both refuse directories the same
 // way.
 //
@@ -218,7 +257,7 @@ const resolveInRoot = (root, name) => {
 // pointing at a regular file would satisfy `isFile()` and be accepted — which
 // is the wrong answer for an operation meant to act on plain files in this
 // directory, and lets a link stand in for a file somewhere else entirely.
-const statFileInRoot = (name, callback) => {
+const statFileInRoot = (file, callback) => {
   const root = monitor.root;
 
   if (!root) {
@@ -226,15 +265,15 @@ const statFileInRoot = (name, callback) => {
     return;
   }
 
-  const target = resolveInRoot(root, name);
+  const target = resolveFileInRoot(root, file);
   if (!target) {
-    callback(failure('EINVALIDNAME', 'Invalid file name'));
+    callback(failure('EINVALIDNAME', 'Invalid file path'));
     return;
   }
 
   fs.lstat(target, (err, stats) => {
     if (err) {
-      callback(err.code === 'ENOENT' ? failure('ENOENT', 'File not found') : err);
+      callback(toFileError(err));
       return;
     }
     if (!stats.isFile()) {
@@ -265,18 +304,18 @@ const claimName = (fromPath, toPath, callback) => {
       return;
     }
     if (linkErr.code === 'EEXIST') {
-      callback(failure('EEXIST', 'Target file already exists'));
+      callback(failure('EEXIST', 'A file or folder of that name already exists'));
       return;
     }
     if (NO_HARDLINK_SUPPORT.indexOf(linkErr.code) < 0) {
-      callback(linkErr);
+      callback(toPathError(linkErr));
       return;
     }
     fs.copyFile(fromPath, toPath, fs.constants.COPYFILE_EXCL, (copyErr) => {
       if (copyErr) {
         callback(copyErr.code === 'EEXIST'
-          ? failure('EEXIST', 'Target file already exists')
-          : copyErr);
+          ? failure('EEXIST', 'A file or folder of that name already exists')
+          : toPathError(copyErr));
         return;
       }
       callback(null);
@@ -284,7 +323,8 @@ const claimName = (fromPath, toPath, callback) => {
   });
 };
 
-// Rename a file within the watch directory.
+// Rename a file within the watch directory, or move it to another folder of it.
+// The folder has to exist.
 //
 // Unlike writing, this must not overwrite: `fs.rename()` would silently
 // replace an existing target, destroying a program the caller never named. The
@@ -297,9 +337,9 @@ const renameFile = (file, to, callback) => {
       return;
     }
 
-    const toPath = resolveInRoot(monitor.root, to);
+    const toPath = resolveNewFileInRoot(monitor.root, to);
     if (!toPath) {
-      callback(failure('EINVALIDNAME', 'Invalid file name'));
+      callback(failure('EINVALIDNAME', 'Invalid target path'));
       return;
     }
     if (toPath === fromPath) {
@@ -324,7 +364,7 @@ const renameFile = (file, to, callback) => {
             // Both removals failed, so both names now refer to the file and
             // the caller must be told rather than shown the original error.
             callback(failure('EPARTIAL',
-              `Renamed to ${path.basename(toPath)} but ${path.basename(fromPath)} could not be removed; both names now exist`));
+              `Renamed to ${to} but ${file} could not be removed; both names now exist`));
             return;
           }
           callback(unlinkErr);
@@ -370,77 +410,147 @@ const createLimitStream = (maxFileSize) => {
   });
 };
 
-// Stream a readable (e.g. a request body) into the watch directory without
-// holding the whole file in memory. Writes to a temporary name first and
-// renames into place on completion, so a partially written file never appears
-// under its final name inside the watched directory.
-//
-// `pipeline()` owns the lifecycle: it propagates errors in either direction,
-// applies backpressure, destroys every participating stream when one fails,
-// and reports a client that disconnects mid-upload as a premature close. The
-// temporary file is removed on any of those, so a failed or abandoned upload
-// leaves nothing behind.
-//
-// The temporary name is random and claimed exclusively (`wx`). A name built from
-// the pid and the clock can be prepared in advance by anything that can write
-// into the watch directory: a symbolic link at that path would send the upload
-// outside. A path that already exists is refused instead, and left alone.
-const writeStream = (file, readable, { maxFileSize = Infinity } = {}, callback) => {
-  const root = monitor.root;
-
-  if (!root) {
-    callback(new Error('Watch directory is not configured'));
+/**
+ * @brief Checks that a file can be written before any of its data is read.
+ * @param file - path relative to the watch directory
+ * @param options.overwrite - whether an existing file may be replaced
+ * @param options.createFolders - whether to create the folders of the path that are missing
+ * @param callback - called with (err, target), where target is the absolute path to write to
+ */
+const prepareTarget = (file, { overwrite, createFolders }, callback) => {
+  if (!monitor.root) {
+    callback(failure('ENOTCONFIGURED', 'Watch directory is not configured'));
     return;
   }
 
-  // Strip any directory components to prevent writing outside of the watched directory
-  const filename = path.basename(file);
-  const target = path.join(root, filename);
-  const temp = path.join(root, `.${filename}.${crypto.randomBytes(16).toString('hex')}.tmp`);
+  const target = resolveNewFileInRoot(monitor.root, file);
+  if (!target) {
+    callback(failure('EINVALIDNAME', 'Invalid file path'));
+    return;
+  }
 
-  fs.open(temp, 'wx', (openErr, fd) => {
-    if (openErr) {
-      callback(openErr);
+  const checkExisting = () => {
+    fs.lstat(target, (err, stats) => {
+      // A missing file is what a new one needs. A missing folder shows when the file is opened.
+      if (err) {
+        callback(err.code === 'ENOENT' ? null : toPathError(err), target);
+        return;
+      }
+      if (stats.isDirectory()) {
+        callback(failure('EEXIST', 'A folder of that name already exists'));
+        return;
+      }
+      if (!overwrite) {
+        callback(failure('EEXIST', 'A file or folder of that name already exists'));
+        return;
+      }
+      callback(null, target);
+    });
+  };
+
+  if (!createFolders) {
+    checkExisting();
+    return;
+  }
+  fs.mkdir(path.dirname(target), { recursive: true }, (err) => {
+    if (err) {
+      // EEXIST: the folder's own name is taken by a file
+      callback(err.code === 'EEXIST' ? failure('ENOTDIR', 'Not a folder') : toPathError(err));
       return;
     }
-
-    pipeline(
-      readable,
-      createLimitStream(maxFileSize),
-      fs.createWriteStream(temp, { fd }),
-      (err) => {
-        if (err) {
-          fs.unlink(temp, () => {
-            callback(err);
-          });
-          return;
-        }
-
-        fs.rename(temp, target, (renameErr) => {
-          if (renameErr) {
-            fs.unlink(temp, () => {
-              callback(renameErr);
-            });
-            return;
-          }
-
-          callback(null);
-        });
-      }
-    );
+    checkExisting();
   });
 };
 
 /**
- * @brief Writes a text file into the watch directory, replacing a file of the same name. The data
- *   goes through the same temporary file as an upload: writing straight to the file would follow
- *   a symbolic link, or change the other names of a hard link, outside the watch directory.
- * @param file - file name; directory components are stripped
- * @param data - the text to write
- * @param callback - called with an error, or null when the file is in place
+ * @brief Streams a readable (e.g. a request body) into the watch directory without holding the
+ *   whole file in memory. It writes to a temporary file in the same folder first and puts that in
+ *   place on completion, so a partly written file never appears under its final name.
+ *
+ *   `pipeline()` owns the lifecycle: it propagates errors in either direction, applies
+ *   backpressure, destroys every participating stream when one fails, and reports a client that
+ *   disconnects mid-upload as a premature close. The temporary file is removed on any of those.
+ *   Folders created for the file stay.
+ *
+ *   The temporary name is random and claimed exclusively (`wx`). A name built from the pid and the
+ *   clock can be prepared in advance by anything that can write into the watch directory: a
+ *   symbolic link at that path would send the upload outside. A path that already exists is
+ *   refused instead, and left alone. It does not contain the file's own name, which may already be
+ *   as long as the file system allows.
+ * @param file - path relative to the watch directory
+ * @param readable - the stream to read from
+ * @param options.maxFileSize - size in bytes above which the file is refused
+ * @param options.overwrite - whether an existing file is replaced; if not, it is left alone even
+ *   when it appears during the upload
+ * @param options.createFolders - whether to create the folders of the path that are missing
+ * @param callback - called with an error, or null when the file is in place. err.code is
+ *   ENOTCONFIGURED, EINVALIDNAME, ENOENT or ENOTDIR for a folder that is missing or not a folder,
+ *   EEXIST for a name that is taken, or ETOOLARGE
  */
-const writeFile = (file, data, callback) => {
-  writeStream(file, Readable.from([data]), {}, callback);
+const writeStream = (
+  file,
+  readable,
+  { maxFileSize = Infinity, overwrite = true, createFolders = false },
+  callback
+) => {
+  prepareTarget(file, { overwrite, createFolders }, (prepareErr, target) => {
+    if (prepareErr) {
+      callback(prepareErr);
+      return;
+    }
+
+    const temp = path.join(path.dirname(target), `.${crypto.randomBytes(16).toString('hex')}.tmp`);
+    // Reports the outcome once the temporary file is gone.
+    const finish = (err) => {
+      fs.unlink(temp, () => {
+        callback(err);
+      });
+    };
+
+    fs.open(temp, 'wx', (openErr, fd) => {
+      if (openErr) {
+        callback(toPathError(openErr));
+        return;
+      }
+
+      pipeline(
+        readable,
+        createLimitStream(maxFileSize),
+        fs.createWriteStream(temp, { fd }),
+        (err) => {
+          if (err) {
+            finish(err);
+            return;
+          }
+          if (!overwrite) {
+            claimName(temp, target, finish);
+            return;
+          }
+          fs.rename(temp, target, (renameErr) => {
+            if (renameErr) {
+              finish(renameErr);
+              return;
+            }
+            callback(null);
+          });
+        }
+      );
+    });
+  });
+};
+
+/**
+ * @brief Writes a text file into the watch directory. The data goes through the same temporary
+ *   file as an upload: writing straight to the file would follow a symbolic link, or change the
+ *   other names of a hard link, outside the watch directory.
+ * @param file - path relative to the watch directory
+ * @param data - the text to write
+ * @param options.overwrite - see `writeStream()`
+ * @param options.createFolders - see `writeStream()`
+ * @param callback - see `writeStream()`
+ */
+const writeFile = (file, data, { overwrite, createFolders }, callback) => {
+  writeStream(file, Readable.from([data]), { overwrite, createFolders }, callback);
 };
 
 const on = (...args) => {

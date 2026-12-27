@@ -1,6 +1,6 @@
 /* eslint-env jest */
 import monitor from '../../services/monitor';
-import { getFiles, readFile, writeFile } from '../api.watch';
+import { deleteFile, getFiles, readFile, renameFile, writeFile } from '../api.watch';
 
 // babel-jest hoists this above the imports above.
 jest.mock('../../services/monitor', () => ({
@@ -8,7 +8,9 @@ jest.mock('../../services/monitor', () => ({
   default: {
     getFiles: jest.fn(),
     readFile: jest.fn(),
-    writeFile: jest.fn((file, data, callback) => callback(null)),
+    renameFile: jest.fn((file, to, callback) => callback(null)),
+    deleteFile: jest.fn((file, callback) => callback(null)),
+    writeFile: jest.fn((file, data, options, callback) => callback(null)),
     writeStream: jest.fn((file, readable, options, callback) => callback(null))
   }
 }));
@@ -50,7 +52,7 @@ describe('api.watch writeFile', () => {
     expect(monitor.writeStream).toHaveBeenCalledWith(
       'program.nc',
       req,
-      { maxFileSize: expect.any(Number) },
+      { maxFileSize: expect.any(Number), overwrite: true, createFolders: false },
       expect.any(Function)
     );
     expect(monitor.writeFile).not.toHaveBeenCalled();
@@ -63,7 +65,12 @@ describe('api.watch writeFile', () => {
 
     expect(res.statusCode).toEqual(200);
     expect(res.payload).toEqual({ file: 'program.nc' });
-    expect(monitor.writeFile).toHaveBeenCalledWith('program.nc', 'G0 X1\r\n', expect.any(Function));
+    expect(monitor.writeFile).toHaveBeenCalledWith(
+      'program.nc',
+      'G0 X1\r\n',
+      { overwrite: true, createFolders: false },
+      expect.any(Function)
+    );
     expect(monitor.writeStream).not.toHaveBeenCalled();
   });
 
@@ -130,8 +137,8 @@ describe('api.watch readFile', () => {
   test.each([
     ['EINVALIDNAME', 'Invalid file path', 400, 'Invalid file path'],
     ['ENOTCONFIGURED', 'Watch directory is not configured', 400, 'Watch directory is not configured'],
+    ['ENOENT', 'File not found', 404, 'File not found'],
     // System errors carry the full path on the server, which stays out of the answer.
-    ['ENOENT', 'ENOENT: no such file, open \'/home/pi/watch/x\'', 404, 'File not found'],
     ['EACCES', 'EACCES: permission denied, open \'/home/pi/watch/x\'', 500, 'Failed reading file'],
   ])('answers %s without revealing a server path', (code, message, status, msg) => {
     const res = readWith(errorWith(code, message));
@@ -172,5 +179,73 @@ describe('api.watch getFiles', () => {
     const res = await listWith(Promise.reject(errorWith(code, message)));
     expect(res.statusCode).toEqual(status);
     expect(res.payload).toEqual({ msg });
+  });
+});
+
+describe('api.watch options of writeFile', () => {
+  const RAW = 'application/octet-stream';
+  const JSON_TYPE = 'application/json';
+
+  beforeEach(() => {
+    monitor.writeFile.mockClear();
+    monitor.writeStream.mockClear();
+  });
+
+  test.each([
+    ['true', true], ['1', true], ['false', false], ['0', false]
+  ])('reads %p from the query string as %p', (text, value) => {
+    const query = { file: 'job/op1.nc', overwrite: text, createFolders: text };
+    writeFile(makeReq({ contentType: RAW, query }), makeRes());
+    expect(monitor.writeStream.mock.calls[0][2]).toMatchObject({ overwrite: value, createFolders: value });
+  });
+
+  test('reads them from a JSON body, not from its query string', () => {
+    const body = { file: 'job/op1.nc', data: 'G0', overwrite: false, createFolders: true };
+    writeFile(makeReq({ contentType: JSON_TYPE, body, query: { overwrite: 'true' } }), makeRes());
+    expect(monitor.writeFile.mock.calls[0][2]).toEqual({ overwrite: false, createFolders: true });
+  });
+
+  test.each(['no', '', 'FALSE', ['true']])('refuses overwrite=%p instead of guessing', (overwrite) => {
+    const res = makeRes();
+    writeFile(makeReq({ contentType: RAW, query: { file: 'op1.nc', overwrite } }), res);
+    expect(res.statusCode).toEqual(400);
+    expect(monitor.writeStream).not.toHaveBeenCalled();
+  });
+});
+
+describe('api.watch answers to failed changes', () => {
+  const errorWith = (code, message) => Object.assign(new Error(message), { code });
+  const cases = [
+    ['ENOTCONFIGURED', 400], ['EINVALIDNAME', 400], ['ENOTFILE', 400], ['ENOTDIR', 400],
+    ['ENOENT', 404], ['EEXIST', 409], ['ETOOLARGE', 413], ['EPARTIAL', 500]
+  ];
+
+  test.each(cases)('answers %s with %d and its message', (code, status) => {
+    const err = errorWith(code, `about ${code}`);
+    monitor.writeStream.mockImplementationOnce((file, readable, options, callback) => callback(err));
+    monitor.renameFile.mockImplementationOnce((file, to, callback) => callback(err));
+    monitor.deleteFile.mockImplementationOnce((file, callback) => callback(err));
+
+    const requests = [
+      [writeFile, makeReq({ contentType: 'application/octet-stream', query: { file: 'a.nc' } })],
+      [renameFile, makeReq({ body: { file: 'a.nc', to: 'b/a.nc' } })],
+      [deleteFile, makeReq({ body: { file: 'a.nc' } })]
+    ];
+    requests.forEach(([handler, req]) => {
+      const res = makeRes();
+      handler(req, res);
+      expect(res.statusCode).toEqual(status);
+      expect(res.payload).toEqual({ msg: `about ${code}` });
+    });
+  });
+
+  test('keeps the server path of an unexpected error to itself', () => {
+    monitor.deleteFile.mockImplementationOnce((file, callback) => {
+      callback(errorWith('EACCES', 'EACCES: permission denied, unlink \'/home/pi/watch/a.nc\''));
+    });
+    const res = makeRes();
+    deleteFile(makeReq({ body: { file: 'a.nc' } }), res);
+    expect(res.statusCode).toEqual(500);
+    expect(res.payload).toEqual({ msg: 'Failed deleting file' });
   });
 });

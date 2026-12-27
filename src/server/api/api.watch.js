@@ -1,4 +1,5 @@
 import settings from '../config/settings';
+import logger from '../lib/logger';
 import monitor from '../services/monitor';
 import {
   ERR_BAD_REQUEST,
@@ -8,6 +9,8 @@ import {
   ERR_UNSUPPORTED_MEDIA_TYPE,
   ERR_INTERNAL_SERVER_ERROR
 } from '../constants';
+
+const log = logger('api:watch');
 
 // The monitor tags its errors with a `code`; anything else is unexpected and
 // becomes a 500.
@@ -22,10 +25,47 @@ const statusForError = (err) => {
     return ERR_NOT_FOUND;
   case 'EEXIST':
     return ERR_CONFLICT;
+  case 'ETOOLARGE':
+    return ERR_PAYLOAD_TOO_LARGE;
   case 'EPARTIAL':
   default:
     return ERR_INTERNAL_SERVER_ERROR;
   }
+};
+
+/**
+ * @brief Answers a request with an error of the monitor. An unexpected error is logged and answered
+ *   with a general message, because its own message can carry a path on the server.
+ * @param res - the response
+ * @param err - the error
+ * @param message - the general message, e.g. 'Failed reading file'
+ */
+const sendError = (res, err, message) => {
+  const status = statusForError(err);
+  const isUnexpected = status === ERR_INTERNAL_SERVER_ERROR && err.code !== 'EPARTIAL';
+  if (isUnexpected) {
+    log.error(`${message}: ${err.message}`);
+  }
+  res.status(status).send({ msg: isUnexpected ? message : err.message });
+};
+
+/**
+ * @brief Reads an option that is either on or off from a request.
+ * @param value - the value from a JSON body or, as text, from the query string
+ * @param defaultValue - the result when the request does not have the option
+ * @return true or false, or null if the value is neither
+ */
+const parseBooleanOption = (value, defaultValue) => {
+  if (value === undefined) {
+    return defaultValue;
+  }
+  if (value === true || value === 'true' || value === '1') {
+    return true;
+  }
+  if (value === false || value === 'false' || value === '0') {
+    return false;
+  }
+  return null;
 };
 
 export const getStatus = (req, res) => {
@@ -39,10 +79,7 @@ export const getFiles = async (req, res) => {
     const files = await monitor.getFiles(path);
     res.send({ path: path, files: files });
   } catch (err) {
-    const status = statusForError(err);
-    res.status(status).send({
-      msg: status === ERR_INTERNAL_SERVER_ERROR ? 'Failed listing folder' : err.message
-    });
+    sendError(res, err, 'Failed listing folder');
   }
 };
 
@@ -51,14 +88,7 @@ export const readFile = (req, res) => {
 
   monitor.readFile(file, (err, data) => {
     if (err) {
-      const status = statusForError(err);
-      let msg = err.message;
-      if (status === ERR_NOT_FOUND) {
-        msg = 'File not found';
-      } else if (status === ERR_INTERNAL_SERVER_ERROR) {
-        msg = 'Failed reading file';
-      }
-      res.status(status).send({ msg });
+      sendError(res, err, 'Failed reading file');
       return;
     }
 
@@ -81,9 +111,10 @@ export const writeFile = (req, res) => {
     return;
   }
 
-  // A raw upload carries only the file's bytes, so its name comes from the
-  // query string.
-  const file = (isRawUpload ? req.query.file : req.body.file) || '';
+  // A raw upload carries only the file's bytes, so its name and options come
+  // from the query string.
+  const params = isRawUpload ? req.query : req.body;
+  const file = params.file || '';
 
   if (!file) {
     res.status(ERR_BAD_REQUEST).send({
@@ -92,17 +123,20 @@ export const writeFile = (req, res) => {
     return;
   }
 
+  // An option that is not understood is refused: taking it for its default could
+  // replace a file that the client wanted to keep.
+  const overwrite = parseBooleanOption(params.overwrite, true);
+  const createFolders = parseBooleanOption(params.createFolders, false);
+  if (overwrite === null || createFolders === null) {
+    res.status(ERR_BAD_REQUEST).send({
+      msg: 'overwrite and createFolders must be true or false'
+    });
+    return;
+  }
+
   const done = (err) => {
     if (err) {
-      let status = ERR_INTERNAL_SERVER_ERROR;
-      if (err.code === 'ETOOLARGE') {
-        status = ERR_PAYLOAD_TOO_LARGE;
-      } else if (err.message === 'Watch directory is not configured') {
-        status = ERR_BAD_REQUEST;
-      }
-      res.status(status).send({
-        msg: err.message || 'Failed writing file'
-      });
+      sendError(res, err, 'Failed writing file');
       return;
     }
 
@@ -111,11 +145,11 @@ export const writeFile = (req, res) => {
 
   if (isRawUpload) {
     const { maxFileSize } = settings.middleware.upload;
-    monitor.writeStream(file, req, { maxFileSize }, done);
+    monitor.writeStream(file, req, { maxFileSize, overwrite, createFolders }, done);
     return;
   }
 
-  monitor.writeFile(file, req.body.data || '', done);
+  monitor.writeFile(file, req.body.data || '', { overwrite, createFolders }, done);
 };
 
 export const renameFile = (req, res) => {
@@ -131,9 +165,7 @@ export const renameFile = (req, res) => {
 
   monitor.renameFile(file, to, (err) => {
     if (err) {
-      res.status(statusForError(err)).send({
-        msg: err.message || 'Failed renaming file'
-      });
+      sendError(res, err, 'Failed renaming file');
       return;
     }
 
@@ -153,9 +185,7 @@ export const deleteFile = (req, res) => {
 
   monitor.deleteFile(file, (err) => {
     if (err) {
-      res.status(statusForError(err)).send({
-        msg: err.message || 'Failed deleting file'
-      });
+      sendError(res, err, 'Failed deleting file');
       return;
     }
 

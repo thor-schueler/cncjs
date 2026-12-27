@@ -48,7 +48,7 @@ describe('monitor change event', () => {
 
   test('announces an upload under its final name only', async () => {
     await new Promise((resolve, reject) => {
-      monitor.writeFile('op1.nc', 'G0 X1\n', err => (err ? reject(err) : resolve()));
+      monitor.writeFile('op1.nc', 'G0 X1\n', {}, err => (err ? reject(err) : resolve()));
     });
     await wait(500);
     expect(changes).toEqual(['op1.nc']);

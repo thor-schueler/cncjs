@@ -43,7 +43,7 @@ describe('monitor stays inside the watch directory', () => {
     monitor.readFile(file, (err, data) => resolve({ err, data }));
   });
   const write = (file, data) => new Promise((resolve) => {
-    monitor.writeFile(file, data, resolve);
+    monitor.writeFile(file, data, {}, resolve);
   });
   const tempFiles = () => fs.readdirSync(watchDirectory).filter(name => name.endsWith('.tmp'));
 
@@ -126,7 +126,7 @@ describe('monitor stays inside the watch directory', () => {
   });
 
   test('writeStream refuses a temporary path that already exists', async () => {
-    const temp = path.join(watchDirectory, `.victim.nc.${TEMP_HEX}.tmp`);
+    const temp = path.join(watchDirectory, `.${TEMP_HEX}.tmp`);
     fs.symlinkSync(outsideFile, temp);
     const randomBytes = jest.spyOn(crypto, 'randomBytes')
       .mockImplementation(() => Buffer.from(TEMP_HEX, 'hex'));
