@@ -326,6 +326,9 @@ const appMain = () => {
     app.put(urljoin(settings.route, 'api/watch/file'), api.watch.writeFile);
     app.delete(urljoin(settings.route, 'api/watch/file'), api.watch.deleteFile);
     app.post(urljoin(settings.route, 'api/watch/file/rename'), api.watch.renameFile);
+    app.put(urljoin(settings.route, 'api/watch/folder'), api.watch.createFolder);
+    app.delete(urljoin(settings.route, 'api/watch/folder'), api.watch.deleteFolder);
+    app.post(urljoin(settings.route, 'api/watch/folder/rename'), api.watch.renameFolder);
   }
 
   // page

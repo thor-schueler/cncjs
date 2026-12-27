@@ -20,10 +20,12 @@ const statusForError = (err) => {
   case 'EINVALIDNAME':
   case 'ENOTFILE':
   case 'ENOTDIR':
+  case 'EXDEV':
     return ERR_BAD_REQUEST;
   case 'ENOENT':
     return ERR_NOT_FOUND;
   case 'EEXIST':
+  case 'ENOTEMPTY':
     return ERR_CONFLICT;
   case 'ETOOLARGE':
     return ERR_PAYLOAD_TOO_LARGE;
@@ -191,4 +193,66 @@ export const deleteFile = (req, res) => {
 
     res.send({ file: file });
   });
+};
+
+export const createFolder = async (req, res) => {
+  const folder = req.body.folder || req.query.folder || '';
+  const createFolders = parseBooleanOption(req.body.createFolders ?? req.query.createFolders, false);
+
+  if (!folder) {
+    res.status(ERR_BAD_REQUEST).send({
+      msg: 'No folder specified'
+    });
+    return;
+  }
+  if (createFolders === null) {
+    res.status(ERR_BAD_REQUEST).send({
+      msg: 'createFolders must be true or false'
+    });
+    return;
+  }
+
+  try {
+    await monitor.createFolder(folder, { createFolders });
+    res.send({ folder });
+  } catch (err) {
+    sendError(res, err, 'Failed creating folder');
+  }
+};
+
+export const renameFolder = async (req, res) => {
+  const folder = req.body.folder || req.query.folder || '';
+  const to = req.body.to || req.query.to || '';
+
+  if (!folder || !to) {
+    res.status(ERR_BAD_REQUEST).send({
+      msg: 'No folder specified'
+    });
+    return;
+  }
+
+  try {
+    await monitor.renameFolder(folder, to);
+    res.send({ folder: to });
+  } catch (err) {
+    sendError(res, err, 'Failed renaming folder');
+  }
+};
+
+export const deleteFolder = async (req, res) => {
+  const folder = req.body.folder || req.query.folder || '';
+
+  if (!folder) {
+    res.status(ERR_BAD_REQUEST).send({
+      msg: 'No folder specified'
+    });
+    return;
+  }
+
+  try {
+    await monitor.deleteFolder(folder);
+    res.send({ folder });
+  } catch (err) {
+    sendError(res, err, 'Failed deleting folder');
+  }
 };

@@ -219,6 +219,18 @@ const resolveNewFileInRoot = (root, file) => {
 };
 
 /**
+ * @brief Resolves the path of a folder to act on. It follows the same rules as the path of a file,
+ *   except that it may end with a slash. The watch directory itself is refused.
+ * @param root - the watch directory
+ * @param folder - path relative to the watch directory
+ * @param resolve - `resolveFileInRoot` for an existing folder, or `resolveNewFileInRoot`
+ * @return the absolute path, or null if the path is not valid
+ */
+const resolveFolderInRoot = (root, folder, resolve) => {
+  return typeof folder === 'string' ? resolve(root, folder.replace(/\/+$/, '')) : null;
+};
+
+/**
  * @brief Turns the system error for an unusable path into one that can be shown to the caller.
  * @param err - an error of an operation on an entry of a folder
  * @return an error with code ENOENT if the folder is missing, ENOTDIR if it is not a folder, or
@@ -372,6 +384,151 @@ const renameFile = (file, to, callback) => {
       });
     });
   });
+};
+
+/**
+ * @brief Finds an existing folder that is to be moved or deleted.
+ * @param folder - path relative to the watch directory
+ * @return a promise of the absolute path. It rejects with err.code ENOTCONFIGURED, EINVALIDNAME,
+ *   ENOENT for a missing folder, or ENOTDIR for a file or a symbolic link: a link stands for a
+ *   folder that was set up somewhere else
+ */
+const findFolder = async (folder) => {
+  if (!monitor.root) {
+    throw failure('ENOTCONFIGURED', 'Watch directory is not configured');
+  }
+  const target = resolveFolderInRoot(monitor.root, folder, resolveFileInRoot);
+  if (!target) {
+    throw failure('EINVALIDNAME', 'Invalid folder path');
+  }
+
+  let stats;
+  try {
+    stats = await fs.promises.lstat(target);
+  } catch (err) {
+    throw err.code === 'ENOTDIR' ? failure('ENOENT', 'Folder not found') : toPathError(err);
+  }
+  if (stats.isSymbolicLink()) {
+    throw failure('ENOTDIR', 'A link cannot be moved or deleted');
+  }
+  if (!stats.isDirectory()) {
+    throw failure('ENOTDIR', 'Not a folder');
+  }
+  return target;
+};
+
+/**
+ * @brief Creates a folder in the watch directory.
+ * @param folder - path relative to the watch directory
+ * @param options.createFolders - whether to create the folders above it that are missing
+ * @return a promise that rejects with err.code ENOTCONFIGURED, EINVALIDNAME, EEXIST for a name that
+ *   is taken, or ENOENT or ENOTDIR for a folder above it that is missing or not a folder
+ */
+const createFolder = async (folder, { createFolders = false } = {}) => {
+  if (!monitor.root) {
+    throw failure('ENOTCONFIGURED', 'Watch directory is not configured');
+  }
+  const target = resolveFolderInRoot(monitor.root, folder, resolveNewFileInRoot);
+  if (!target) {
+    throw failure('EINVALIDNAME', 'Invalid folder path');
+  }
+
+  if (createFolders) {
+    try {
+      await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    } catch (err) {
+      // EEXIST: the name of a folder above is taken by a file
+      throw err.code === 'EEXIST' ? failure('ENOTDIR', 'Not a folder') : toPathError(err);
+    }
+  }
+  try {
+    await fs.promises.mkdir(target);
+  } catch (err) {
+    throw err.code === 'EEXIST'
+      ? failure('EEXIST', 'A file or folder of that name already exists')
+      : toPathError(err);
+  }
+};
+
+/**
+ * @brief Renames a folder of the watch directory, or moves it with everything in it to another
+ *   folder, which has to exist. A name that is taken is refused; folders are not merged.
+ *
+ *   The name is checked first because `fs.rename()` replaces an empty folder. Should one be created
+ *   right after the check, replacing it loses nothing, and the system refuses to replace anything
+ *   else.
+ * @param folder - path relative to the watch directory
+ * @param to - the new path, relative to the watch directory
+ * @return a promise that rejects like `findFolder()`, or with err.code EEXIST for a name that is
+ *   taken, EINVALIDNAME for a move into the folder itself, ENOENT or ENOTDIR for a target folder
+ *   that is missing or not a folder, or EXDEV for a move to another file system through a link
+ */
+const renameFolder = async (folder, to) => {
+  const fromPath = await findFolder(folder);
+  const toPath = resolveFolderInRoot(monitor.root, to, resolveNewFileInRoot);
+  if (!toPath) {
+    throw failure('EINVALIDNAME', 'Invalid target path');
+  }
+  if (toPath === fromPath) {
+    return;
+  }
+  if (toPath.startsWith(fromPath + path.sep)) {
+    throw failure('EINVALIDNAME', 'A folder cannot be moved into itself');
+  }
+
+  let isTaken = true;
+  try {
+    await fs.promises.lstat(toPath);
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      throw toPathError(err);
+    }
+    isTaken = false;
+  }
+  if (isTaken) {
+    throw failure('EEXIST', 'A file or folder of that name already exists');
+  }
+
+  try {
+    await fs.promises.rename(fromPath, toPath);
+  } catch (err) {
+    switch (err.code) {
+    case 'EEXIST':
+    case 'ENOTEMPTY':
+      throw failure('EEXIST', 'A file or folder of that name already exists');
+    case 'EINVAL': // the target leads back into the folder through a link
+      throw failure('EINVALIDNAME', 'A folder cannot be moved into itself');
+    case 'EXDEV':
+      throw failure('EXDEV', 'A folder cannot be moved to another drive');
+    default:
+      throw toPathError(err);
+    }
+  }
+};
+
+/**
+ * @brief Deletes an empty folder of the watch directory. `fs.rmdir()` itself refuses a folder that
+ *   is not empty, so nothing that appears in the meantime can be lost. Do not add `recursive`.
+ * @param folder - path relative to the watch directory
+ * @return a promise that rejects like `findFolder()`, or with err.code ENOTEMPTY. The message then
+ *   names hidden files if there is nothing else, because the folder looks empty in a listing
+ */
+const deleteFolder = async (folder) => {
+  const target = await findFolder(folder);
+
+  try {
+    await fs.promises.rmdir(target);
+  } catch (err) {
+    if (!['ENOTEMPTY', 'EEXIST'].includes(err.code)) {
+      throw toPathError(err);
+    }
+    const names = await fs.promises.readdir(target);
+    const isLookingEmpty = names.length > 0 && names.every(name => name.startsWith('.'));
+    const more = names.length > 3 ? ', ...' : '';
+    throw failure('ENOTEMPTY', isLookingEmpty
+      ? `Folder contains hidden files: ${names.slice(0, 3).join(', ')}${more}`
+      : 'Folder is not empty');
+  }
 };
 
 // Delete a file within the watch directory. Files only — a directory is
@@ -528,7 +685,8 @@ const writeStream = (
           }
           fs.rename(temp, target, (renameErr) => {
             if (renameErr) {
-              finish(renameErr);
+              // The folder may have been moved during the upload.
+              finish(toPathError(renameErr));
               return;
             }
             callback(null);
@@ -571,6 +729,9 @@ export default {
   writeStream,
   renameFile,
   deleteFile,
+  createFolder,
+  renameFolder,
+  deleteFolder,
   on,
   removeListener
 };

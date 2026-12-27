@@ -36,24 +36,54 @@ describe('monitor with special characters in names', () => {
   const upload = (file, options) => call('writeStream', file, Readable.from([file]), { createFolders: true, ...options });
   const names = async (folder) => (await monitor.getFiles(folder)).map(({ name }) => name);
 
-  test.each(NAMES)('uploads, lists, reads, moves and deletes %j', async (name) => {
+  // What is really on disk, read without the service: raw bytes of the names, and file contents
+  const disk = (folder = Buffer.from(watchDirectory), prefix = '') => {
+    return fs.readdirSync(folder, { encoding: 'buffer' }).reduce((entries, name) => {
+      const target = Buffer.concat([folder, Buffer.from(path.sep), name]);
+      const key = prefix + name.toString('hex');
+      return fs.lstatSync(target).isDirectory()
+        ? { ...entries, [key]: null, ...disk(target, `${key}/`) }
+        : { ...entries, [key]: fs.readFileSync(target, 'utf8') };
+    }, {});
+  };
+  // The same for what is expected, given as [path, contents], with null for a folder
+  const expectDisk = (...entries) => {
+    const toHex = (file) => file.split('/').map(name => Buffer.from(name).toString('hex')).join('/');
+    expect(disk()).toEqual(Object.fromEntries(entries.map(([file, contents]) => [toHex(file), contents])));
+  };
+
+  test.each(NAMES)('uploads, lists, reads, moves and deletes a file named %j', async (name) => {
     const folder = `${name}/${name}`;
     const file = `${folder}/${name}.nc`;
     const moved = `target/${name}.nc`;
+    const folders = [['target', null], [name, null], [folder, null]];
 
     expect(await upload(file)).toBe('done');
+    expectDisk(...folders, [file, file]);
     expect(await upload(file, { overwrite: false })).toMatchObject({ code: 'EEXIST' });
+    expectDisk(...folders, [file, file]);
+
     expect((await names('')).sort()).toEqual([name, 'target'].sort());
-    expect(await names(name)).toEqual([name]);
     expect(await names(folder)).toEqual([`${name}.nc`]);
     expect(await call('readFile', file)).toBe(file);
 
     expect(await call('renameFile', file, moved)).toBe('done');
-    expect(await names(folder)).toEqual([]);
-    expect(await names('target')).toEqual([`${name}.nc`]);
-
+    expectDisk(...folders, [moved, file]);
     expect(await call('deleteFile', moved)).toBe('done');
-    expect(await names('target')).toEqual([]);
+    expectDisk(...folders);
+  });
+
+  test.each(NAMES)('creates, moves and deletes a folder named %j', async (name) => {
+    const inner = `${name}/${name}`;
+    await monitor.createFolder(inner, { createFolders: true });
+    await upload(`${inner}/op1.nc`);
+    expectDisk(['target', null], [name, null], [inner, null], [`${inner}/op1.nc`, `${inner}/op1.nc`]);
+
+    await monitor.renameFolder(inner, `target/${name}`);
+    expectDisk(['target', null], [name, null], [`target/${name}`, null], [`target/${name}/op1.nc`, `${inner}/op1.nc`]);
+
+    await monitor.deleteFolder(name);
+    expectDisk(['target', null], [`target/${name}`, null], [`target/${name}/op1.nc`, `${inner}/op1.nc`]);
   });
 
   test('does not mix up names that a pattern would match', async () => {
@@ -85,5 +115,9 @@ describe('monitor with special characters in names', () => {
     expect(await call('deleteFile', file)).toMatchObject({ code: 'EINVALIDNAME' });
     expect(await call('readFile', file)).toMatchObject({ code: 'EINVALIDNAME' });
     await expect(monitor.getFiles(file)).rejects.toMatchObject({ code: 'EINVALIDNAME' });
+    await expect(monitor.createFolder(file)).rejects.toMatchObject({ code: 'EINVALIDNAME' });
+    await expect(monitor.renameFolder('target', file)).rejects.toMatchObject({ code: 'EINVALIDNAME' });
+    await expect(monitor.deleteFolder(file)).rejects.toMatchObject({ code: 'EINVALIDNAME' });
+    expectDisk(['target', null], ['op1.nc', 'op1.nc']);
   });
 });

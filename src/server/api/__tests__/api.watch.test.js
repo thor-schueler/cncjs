@@ -1,12 +1,24 @@
 /* eslint-env jest */
 import monitor from '../../services/monitor';
-import { deleteFile, getFiles, readFile, renameFile, writeFile } from '../api.watch';
+import {
+  createFolder,
+  deleteFile,
+  deleteFolder,
+  getFiles,
+  readFile,
+  renameFile,
+  renameFolder,
+  writeFile
+} from '../api.watch';
 
 // babel-jest hoists this above the imports above.
 jest.mock('../../services/monitor', () => ({
   __esModule: true,
   default: {
     getFiles: jest.fn(),
+    createFolder: jest.fn(async () => {}),
+    renameFolder: jest.fn(async () => {}),
+    deleteFolder: jest.fn(async () => {}),
     readFile: jest.fn(),
     renameFile: jest.fn((file, to, callback) => callback(null)),
     deleteFile: jest.fn((file, callback) => callback(null)),
@@ -247,5 +259,77 @@ describe('api.watch answers to failed changes', () => {
     deleteFile(makeReq({ body: { file: 'a.nc' } }), res);
     expect(res.statusCode).toEqual(500);
     expect(res.payload).toEqual({ msg: 'Failed deleting file' });
+  });
+});
+
+describe('api.watch folders', () => {
+  const send = async (handler, request) => {
+    const res = makeRes();
+    await handler(makeReq(request), res);
+    return res;
+  };
+
+  beforeEach(() => {
+    monitor.createFolder.mockClear();
+    monitor.renameFolder.mockClear();
+    monitor.deleteFolder.mockClear();
+  });
+
+  test('creates a folder, with the folders above it only when asked to', async () => {
+    const res = await send(createFolder, { body: { folder: 'job/setup1' } });
+    expect(res.payload).toEqual({ folder: 'job/setup1' });
+    expect(monitor.createFolder).toHaveBeenLastCalledWith('job/setup1', { createFolders: false });
+
+    await send(createFolder, { body: { folder: 'job/setup1', createFolders: true } });
+    expect(monitor.createFolder).toHaveBeenLastCalledWith('job/setup1', { createFolders: true });
+    await send(createFolder, { query: { folder: 'job/setup1', createFolders: 'true' } });
+    expect(monitor.createFolder).toHaveBeenLastCalledWith('job/setup1', { createFolders: true });
+  });
+
+  test('moves and deletes a folder', async () => {
+    const moved = await send(renameFolder, { body: { folder: 'job', to: 'done/job' } });
+    expect(moved.payload).toEqual({ folder: 'done/job' });
+    expect(monitor.renameFolder).toHaveBeenCalledWith('job', 'done/job');
+
+    const deleted = await send(deleteFolder, { query: { folder: 'done/job' } });
+    expect(deleted.payload).toEqual({ folder: 'done/job' });
+    expect(monitor.deleteFolder).toHaveBeenCalledWith('done/job');
+  });
+
+  test('refuses incomplete requests and unclear options', async () => {
+    const requests = [
+      [createFolder, {}],
+      [createFolder, { body: { folder: 'job', createFolders: 'yes' } }],
+      [renameFolder, { body: { folder: 'job' } }],
+      [renameFolder, { body: { to: 'job' } }],
+      [deleteFolder, {}]
+    ];
+    for (const [handler, request] of requests) {
+      // eslint-disable-next-line no-await-in-loop
+      expect((await send(handler, request)).statusCode).toEqual(400);
+    }
+    expect(monitor.createFolder).not.toHaveBeenCalled();
+    expect(monitor.renameFolder).not.toHaveBeenCalled();
+    expect(monitor.deleteFolder).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['ENOTEMPTY', 409, 'about it'],
+    ['EEXIST', 409, 'about it'],
+    ['ENOENT', 404, 'about it'],
+    ['ENOTDIR', 400, 'about it'],
+    ['EXDEV', 400, 'about it'],
+    ['EACCES', 500, 'Failed']
+  ])('answers %s with %d', async (code, status, msg) => {
+    const err = Object.assign(new Error('about it'), { code });
+    monitor.createFolder.mockRejectedValueOnce(err);
+    monitor.renameFolder.mockRejectedValueOnce(err);
+    monitor.deleteFolder.mockRejectedValueOnce(err);
+    for (const handler of [createFolder, renameFolder, deleteFolder]) {
+      // eslint-disable-next-line no-await-in-loop
+      const res = await send(handler, { body: { folder: 'job', to: 'done' } });
+      expect(res.statusCode).toEqual(status);
+      expect(res.payload.msg).toMatch(msg);
+    }
   });
 });
