@@ -209,11 +209,20 @@ class FSMonitor extends EventEmitter {
       }
 
       const target = path.join(folder, name);
-      this.emit('change', target);
-
       if (eventType !== 'rename' || hasNativeRecursiveWatch()) {
+        this.emit('change', target);
         return;
       }
+
+      // Linux reports a removed folder to its own watcher too, under the folder's own name. That
+      // looks like an entry of that name inside it, which would announce a path that never existed.
+      if (name === path.basename(folder) && !await getStats(fs.promises.lstat, folder)) {
+        this.unwatchFolderTree(folder);
+        this.emit('change', folder);
+        return;
+      }
+      this.emit('change', target);
+
       // A folder may have been replaced by another one of the same name, whose changes the old
       // watcher would not see, so it is always watched anew.
       this.unwatchFolderTree(target);

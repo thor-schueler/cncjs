@@ -105,6 +105,23 @@ describe('FSMonitor', () => {
     expect(watchedFolders()).toEqual(['']);
   });
 
+  test('announces a removed folder only under its own path', async () => {
+    mkdir('job/setup1');
+    await start();
+    const removed = await changesAfter(() => fs.rmSync(path.join(root, 'job'), { recursive: true }));
+    expect([...new Set(removed)].sort()).toEqual(['job', path.join('job', 'setup1')]);
+  });
+
+  test('still announces an entry that has the name of its folder', async () => {
+    mkdir('job');
+    await start();
+    expect(await changesAfter(() => mkdir('job/job'))).toContain(path.join('job', 'job'));
+    expect(await changesAfter(() => write('job/job/a.nc'))).toContain(path.join('job', 'job', 'a.nc'));
+    expect(await changesAfter(() => fs.rmSync(path.join(root, 'job', 'job'), { recursive: true })))
+      .toContain(path.join('job', 'job'));
+    expect(watchedFolders()).toEqual(['', 'job']);
+  });
+
   test('ignores names that start with a dot', async () => {
     mkdir('.hidden/sub');
     await start();
