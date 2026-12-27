@@ -5,6 +5,7 @@ import {
   deleteFile,
   deleteFolder,
   getFiles,
+  getStatus,
   readFile,
   renameFile,
   renameFolder,
@@ -15,6 +16,7 @@ import {
 jest.mock('../../services/monitor', () => ({
   __esModule: true,
   default: {
+    isConfigured: jest.fn(),
     getFiles: jest.fn(),
     createFolder: jest.fn(async () => {}),
     renameFolder: jest.fn(async () => {}),
@@ -331,5 +333,14 @@ describe('api.watch folders', () => {
       expect(res.statusCode).toEqual(status);
       expect(res.payload.msg).toMatch(msg);
     }
+  });
+});
+
+describe('api.watch getStatus', () => {
+  test.each([true, false])('tells that folders are supported when configured is %p', (configured) => {
+    monitor.isConfigured.mockReturnValueOnce(configured);
+    const res = makeRes();
+    getStatus(makeReq({}), res);
+    expect(res.payload).toEqual({ configured, supportsFolders: true });
   });
 });

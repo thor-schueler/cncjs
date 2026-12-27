@@ -59,10 +59,18 @@ const announceChanges = debounce(() => {
   files.forEach(file => emitter.emit('change', { file }));
 }, 300, { maxWait: 2000 });
 
-monitor.on('change', (file) => {
-  changedFiles.add(file);
+/**
+ * @brief Announces changed files or folders to the clients after a short pause. Every operation in
+ *   this file that changes something calls it, because the watcher does not notice changes on a
+ *   network share, for example. Where it does, the same path is still announced only once.
+ * @param files - absolute paths of what was created, changed or removed
+ */
+const announceChange = (...files) => {
+  files.forEach(file => changedFiles.add(file));
   announceChanges();
-});
+};
+
+monitor.on('change', file => announceChange(file));
 
 const start = ({ watchDirectory }) => {
   monitor.watch(watchDirectory);
@@ -366,6 +374,7 @@ const renameFile = (file, to, callback) => {
       }
       fs.unlink(fromPath, (unlinkErr) => {
         if (!unlinkErr) {
+          announceChange(fromPath, toPath);
           callback(null);
           return;
         }
@@ -373,6 +382,7 @@ const renameFile = (file, to, callback) => {
         // new name back so the directory is left as it was found.
         fs.unlink(toPath, (rollbackErr) => {
           if (rollbackErr) {
+            announceChange(toPath);
             // Both removals failed, so both names now refer to the file and
             // the caller must be told rather than shown the original error.
             callback(failure('EPARTIAL',
@@ -435,7 +445,10 @@ const createFolder = async (folder, { createFolders = false } = {}) => {
 
   if (createFolders) {
     try {
-      await fs.promises.mkdir(path.dirname(target), { recursive: true });
+      const firstCreatedFolder = await fs.promises.mkdir(path.dirname(target), { recursive: true });
+      if (firstCreatedFolder) {
+        announceChange(firstCreatedFolder);
+      }
     } catch (err) {
       // EEXIST: the name of a folder above is taken by a file
       throw err.code === 'EEXIST' ? failure('ENOTDIR', 'Not a folder') : toPathError(err);
@@ -448,6 +461,7 @@ const createFolder = async (folder, { createFolders = false } = {}) => {
       ? failure('EEXIST', 'A file or folder of that name already exists')
       : toPathError(err);
   }
+  announceChange(target);
 };
 
 /**
@@ -504,6 +518,7 @@ const renameFolder = async (folder, to) => {
       throw toPathError(err);
     }
   }
+  announceChange(fromPath, toPath);
 };
 
 /**
@@ -529,6 +544,7 @@ const deleteFolder = async (folder) => {
       ? `Folder contains hidden files: ${names.slice(0, 3).join(', ')}${more}`
       : 'Folder is not empty');
   }
+  announceChange(target);
 };
 
 // Delete a file within the watch directory. Files only — a directory is
@@ -540,7 +556,12 @@ const deleteFile = (file, callback) => {
       return;
     }
     fs.unlink(target, (unlinkErr) => {
-      callback(unlinkErr || null);
+      if (unlinkErr) {
+        callback(unlinkErr);
+        return;
+      }
+      announceChange(target);
+      callback(null);
     });
   });
 };
@@ -609,11 +630,15 @@ const prepareTarget = (file, { overwrite, createFolders }, callback) => {
     checkExisting();
     return;
   }
-  fs.mkdir(path.dirname(target), { recursive: true }, (err) => {
+  fs.mkdir(path.dirname(target), { recursive: true }, (err, firstCreatedFolder) => {
     if (err) {
       // EEXIST: the folder's own name is taken by a file
       callback(err.code === 'EEXIST' ? failure('ENOTDIR', 'Not a folder') : toPathError(err));
       return;
+    }
+    // The folders stay even if the upload fails later.
+    if (firstCreatedFolder) {
+      announceChange(firstCreatedFolder);
     }
     checkExisting();
   });
@@ -680,7 +705,12 @@ const writeStream = (
             return;
           }
           if (!overwrite) {
-            claimName(temp, target, finish);
+            claimName(temp, target, (claimErr) => {
+              if (!claimErr) {
+                announceChange(target);
+              }
+              finish(claimErr);
+            });
             return;
           }
           fs.rename(temp, target, (renameErr) => {
@@ -689,6 +719,7 @@ const writeStream = (
               finish(toPathError(renameErr));
               return;
             }
+            announceChange(target);
             callback(null);
           });
         }

@@ -70,8 +70,16 @@ const parseBooleanOption = (value, defaultValue) => {
   return null;
 };
 
+/**
+ * @brief Tells a client whether there is a watch directory, and what this version of cncjs can do
+ *   with it. `supportsFolders` covers changing files in subfolders as well as creating, moving and
+ *   deleting folders. Earlier versions do not send it, so a client can hide these actions there.
+ */
 export const getStatus = (req, res) => {
-  res.send({ configured: monitor.isConfigured() });
+  res.send({
+    configured: monitor.isConfigured(),
+    supportsFolders: true
+  });
 };
 
 export const getFiles = async (req, res) => {
