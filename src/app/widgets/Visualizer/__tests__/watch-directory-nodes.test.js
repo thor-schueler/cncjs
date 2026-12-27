@@ -1,0 +1,85 @@
+/* eslint-env jest */
+import { getNodeId, getNodePath, loadTreeNodes, toTreeNode } from '../watch-directory-nodes';
+
+const file = (name) => ({ name, type: 'f', size: 1 });
+const folder = (name) => ({ name, type: 'd', size: 4096 });
+
+describe('getNodeId', () => {
+  test.each(['0.25" pocket.nc', 'a\\b.nc', 'line\nbreak.nc', 'part [v2]/Größe.nc'])('is safe in a quoted selector for %p', (filePath) => {
+    expect(getNodeId(filePath)).not.toMatch(/["\\\n]/);
+    expect(decodeURIComponent(getNodeId(filePath))).toBe(filePath);
+  });
+
+  test('differs for paths that differ only in special characters', () => {
+    const ids = ['a b', 'a%20b', 'a+b', 'a/b', 'a%2Fb'].map(getNodeId);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('toTreeNode', () => {
+  test('converts a file and a folder', () => {
+    expect(toTreeNode('job/s1', file('op1.nc'))).toEqual({
+      id: getNodeId('job/s1/op1.nc'),
+      name: 'op1.nc',
+      props: { type: 'f', size: 1, path: 'job/s1' },
+      loadOnDemand: false
+    });
+    expect(toTreeNode('', folder('job'))).toMatchObject({ id: 'job', props: { path: '' }, loadOnDemand: true });
+  });
+
+  test('keeps the path of the node', () => {
+    expect(getNodePath(toTreeNode('job [v2]', file(' op "1".nc')))).toBe('job [v2]/ op "1".nc');
+    expect(getNodePath(toTreeNode('', file('op1.nc')))).toBe('op1.nc');
+  });
+});
+
+describe('loadTreeNodes', () => {
+  const listing = {
+    '': [folder('done'), folder('job'), file('top.nc')],
+    'job': [folder('s1'), folder('s2'), file('a.nc')],
+    'job/s1': [file('op1.nc')],
+    'job/s2': [file('op2.nc')],
+    'done': [],
+  };
+  const listFolder = jest.fn((path) => (listing[path]
+    ? Promise.resolve(listing[path])
+    : Promise.reject(new Error('Folder not found'))));
+  // The tree as paths, with the contents of an open folder nested below it
+  const outline = (nodes) => nodes.map(node => (node.children
+    ? { [getNodePath(node)]: outline(node.children) }
+    : getNodePath(node)));
+  const open = (...paths) => new Set(paths.map(getNodeId));
+
+  beforeEach(() => listFolder.mockClear());
+
+  test('lists only the watch directory when no folder is open', async () => {
+    expect(outline(await loadTreeNodes('', open(), listFolder))).toEqual(['done', 'job', 'top.nc']);
+    expect(listFolder.mock.calls).toEqual([['']]);
+  });
+
+  test('includes the contents of open folders at every level, in order', async () => {
+    const nodes = await loadTreeNodes('', open('job', 'job/s1', 'done'), listFolder);
+    expect(outline(nodes)).toEqual([
+      { done: [] },
+      { job: [{ 'job/s1': ['job/s1/op1.nc'] }, 'job/s2', 'job/a.nc'] },
+      'top.nc'
+    ]);
+    expect(listFolder).toHaveBeenCalledTimes(4);
+  });
+
+  test('does not list an open folder whose parent is closed or gone', async () => {
+    await loadTreeNodes('', open('job/s1', 'gone', 'gone/s1'), listFolder);
+    expect(listFolder.mock.calls).toEqual([['']]);
+  });
+
+  test('leaves an open folder closed that cannot be listed', async () => {
+    const vanished = (path) => (path === 'job' ? Promise.reject(new Error('Folder not found')) : listFolder(path));
+    const nodes = await loadTreeNodes('', open('job', 'done'), vanished);
+    expect(outline(nodes)).toEqual([{ done: [] }, 'job', 'top.nc']);
+    expect(nodes[1].loadOnDemand).toBe(true);
+  });
+
+  test('rejects when the watch directory itself cannot be listed', async () => {
+    await expect(loadTreeNodes('missing', open(), listFolder)).rejects.toThrow('Folder not found');
+  });
+});

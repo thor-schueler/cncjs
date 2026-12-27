@@ -1,5 +1,5 @@
-import path from 'path';
 import classNames from 'classnames';
+import isEqual from 'lodash/isEqual';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import ReactDOM from 'react-dom';
@@ -12,6 +12,7 @@ import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
 import renderer from './renderer';
 import styles from './renderer.styl';
+import { getNodePath, loadTreeNodes, toTreeNode } from './watch-directory-nodes';
 import watchDirectoryStyles from './watch-directory.styl';
 
 class WatchDirectory extends PureComponent {
@@ -28,6 +29,9 @@ class WatchDirectory extends PureComponent {
 
     dropzoneNode = null;
 
+    // Number of the latest refresh. The result of an earlier one is dropped.
+    latestRefresh = 0;
+
     state = {
       dragging: false,
       uploading: false,
@@ -38,7 +42,7 @@ class WatchDirectory extends PureComponent {
     componentDidMount() {
       this.addResizeEventListener();
       this.addDropZoneEventListeners();
-      this.loadFiles();
+      this.refresh();
       controller.addListener('watchdir:change', this.handleWatchDirChange);
     }
 
@@ -46,19 +50,25 @@ class WatchDirectory extends PureComponent {
       this.removeResizeEventListener();
       this.removeDropZoneEventListeners();
       controller.removeListener('watchdir:change', this.handleWatchDirChange);
+      clearTimeout(this.watchDirChangeTimer);
+      // Drops the result of a refresh that is still under way
+      ++this.latestRefresh;
     }
 
     addDropZoneEventListeners() {
       this.dropzoneNode.addEventListener('dragover', this.handleDragOver);
       this.dropzoneNode.addEventListener('dragleave', this.handleDragLeave);
       this.dropzoneNode.addEventListener('drop', this.handleDrop);
+      this.dropzoneNode.addEventListener('click', this.handleClickDropzone);
     }
 
     removeDropZoneEventListeners() {
       this.dropzoneNode.removeEventListener('dragover', this.handleDragOver);
       this.dropzoneNode.removeEventListener('dragleave', this.handleDragLeave);
       this.dropzoneNode.removeEventListener('drop', this.handleDrop);
+      this.dropzoneNode.removeEventListener('click', this.handleClickDropzone);
     }
+
     addResizeEventListener() {
       window.addEventListener('resize', this.fitHeaderColumns);
     }
@@ -67,51 +77,92 @@ class WatchDirectory extends PureComponent {
       window.removeEventListener('resize', this.fitHeaderColumns);
     }
 
-    addClickEventListener() {
-      this.modalNode = this.dropzoneNode.closest('.modal');
-      if (this.modalNode) {
-        this.modalNode.addEventListener('click', this.handleClickDropzone);
-      }
+    /**
+     * @brief Lists a folder of the watch directory.
+     * @param folder - path relative to the watch directory
+     * @return a promise of its entries
+     */
+    listFolder = async (folder) => {
+      const res = await api.watch.getFiles({ path: folder });
+      return res.body.files;
+    };
+
+    /**
+     * @brief Gives the folders that are open, including those that are just being opened.
+     * @return a Set of their node ids
+     */
+    getOpenNodeIds() {
+      const openNodes = this.treeNode.tree.nodes.filter(node => node.state.open || node.state.loading);
+      return new Set(openNodes.map(node => node.id));
     }
 
-    removeClickEventListener() {
-      if (this.modalNode) {
-        this.modalNode.removeEventListener('click', this.handleClickDropzone);
-        this.modalNode = null;
-      }
-    }
-
-    loadFiles() {
+    /**
+     * @brief Loads the tree again. Folders stay open, and the selection and the scroll position are
+     *   kept as far as they still exist.
+     */
+    refresh = async () => {
+      const currentRefresh = ++this.latestRefresh;
       this.setState({ refreshing: true });
 
-      api.watch.getFiles({ path: '' })
-        .then((res) => {
-          const body = res.body;
-          const data = body.files.map((file) => {
-            const { name, ...props } = file;
+      try {
+        let openNodeIds;
+        let nodes;
+        // Load again if a folder was opened or closed meanwhile, so that this is not undone.
+        do {
+          openNodeIds = this.getOpenNodeIds();
+          // eslint-disable-next-line no-await-in-loop
+          nodes = await loadTreeNodes('', openNodeIds, this.listFolder);
+          if (currentRefresh !== this.latestRefresh) {
+            return;
+          }
+        } while (!isEqual(openNodeIds, this.getOpenNodeIds()));
 
-            return {
-              id: path.join(body.path, name),
-              name: name,
-              props: {
-                ...props,
-                path: body.path || ''
-              },
-              loadOnDemand: props.type === 'd'
-            };
-          });
+        this.replaceNodes(nodes, openNodeIds);
+      } catch (err) {
+        log.error('Failed to list the watch directory:', err);
+      }
 
-          const tree = this.treeNode.tree;
-          tree.loadData(data);
-          this.props.actions.updateModalParams({ selectedNode: null });
-          this.fitHeaderColumns();
-        })
-        .catch((res) => {
-          // Ignore error
-        })
-        .then(() => {
-          this.setState({ refreshing: false });
-        });
+      if (currentRefresh === this.latestRefresh) {
+        this.setState({ refreshing: false });
+      }
+    };
+
+    /**
+     * @brief Replaces the contents of the tree.
+     * @param nodes - the new tree nodes
+     * @param openNodeIds - Set of the node ids of the folders to keep open
+     */
+    replaceNodes(nodes, openNodeIds) {
+      const tree = this.treeNode.tree;
+      const selectedNode = tree.getSelectedNode();
+      const scrollTop = tree.scrollTop();
+
+      tree.loadData(nodes);
+      // The tree opens a folder by itself only if there is something in it.
+      tree.nodes
+        .filter(node => openNodeIds.has(node.id) && !node.state.open)
+        .forEach(node => tree.openNode(node));
+
+      const nodeToSelect = selectedNode && tree.getNodeById(selectedNode.id);
+      if (nodeToSelect) {
+        tree.selectNode(nodeToSelect, { autoScroll: false, silent: true });
+      }
+      tree.scrollTop(scrollTop);
+      this.props.actions.updateModalParams({ selectedNode: tree.getSelectedNode() });
+      this.fitHeaderColumns();
+    }
+
+    /**
+     * @brief Opens a folder, or closes it if it is open.
+     * @param node - the tree node of the folder
+     */
+    toggleFolder(node) {
+      const tree = this.treeNode.tree;
+      if (node.state.open) {
+        tree.closeNode(node);
+      } else {
+        tree.openNode(node);
+      }
     }
 
     handleClickUpload = () => {
@@ -147,24 +198,26 @@ class WatchDirectory extends PureComponent {
     };
 
     handleClickDropzone = (event) => {
-      const tree = this.treeNode && this.treeNode.tree;
-      if (!tree) {
-        return;
+      // Clicking the empty space below the files deselects the current one
+      if (!event.target.closest('[data-id], thead')) {
+        this.treeNode.tree.selectNode(null);
       }
+    };
+
+    handleClickTree = (event) => {
       const row = event.target.closest('[data-id]');
-      if (!row) {
-        // Clicked outside the table: deselect the current file
-        tree.selectNode(null);
+      // The second click of a double click has no effect here
+      if (!row || event.detail > 1) {
         return;
       }
-      const node = tree.getNodeById(row.getAttribute('data-id'));
-      if (node && node.props.type === 'd' && event.detail <= 1 && !event.target.closest('[class*="toggler"]')) {
-        // Single click on a folder toggles expansion (the chevron is handled by the tree)
-        if (node.state.open) {
-          tree.closeNode(node);
-        } else {
-          tree.openNode(node);
-        }
+      // The tree itself handles a click on the arrow. The class name is not a valid selector.
+      const [toggler] = row.getElementsByClassName(styles.treeToggler);
+      if (toggler && toggler.contains(event.target)) {
+        return;
+      }
+      const node = this.treeNode.tree.getNodeById(row.getAttribute('data-id'));
+      if (node && node.props.type === 'd') {
+        this.toggleFolder(node);
       }
     };
 
@@ -172,7 +225,7 @@ class WatchDirectory extends PureComponent {
       // Coalesce bursts of file system events before refreshing
       clearTimeout(this.watchDirChangeTimer);
       this.watchDirChangeTimer = setTimeout(() => {
-        this.loadFiles();
+        this.refresh();
       }, 200);
     };
 
@@ -336,7 +389,7 @@ class WatchDirectory extends PureComponent {
                 style={{ marginLeft: 'auto' }}
                 title={i18n._('Refresh')}
                 aria-label={i18n._('Refresh')}
-                onClick={() => this.loadFiles()}
+                onClick={this.refresh}
               >
                 <i aria-hidden="true" className={classNames('fa fa-refresh', { 'fa-spin': refreshing })} />
               </button>
@@ -378,32 +431,23 @@ class WatchDirectory extends PureComponent {
                 togglerClass={styles.treeToggler}
                 autoOpen={true}
                 layout="table"
-                loadNodes={(parentNode, done) => {
-                  api.watch.getFiles({ path: path.join(parentNode.props.path, parentNode.name) })
-                    .then((res) => {
-                      const body = res.body;
-                      const nodes = body.files.map((file) => {
-                        const { name, ...props } = file;
-
-                        return {
-                          id: path.join(body.path, name),
-                          name: name,
-                          props: {
-                            ...props,
-                            path: body.path || ''
-                          },
-                          loadOnDemand: (props.type === 'd')
-                        };
-                      });
-
-                      done(null, nodes);
-                    })
-                    .catch((err) => {
-                      // The folder may have been removed meanwhile. The tree shows its loading
-                      // indicator until `done()` is called.
-                      log.error('Failed to list a folder of the watch directory:', err);
-                      done(err);
-                    });
+                loadNodes={async (parentNode, done) => {
+                  const folder = getNodePath(parentNode);
+                  let nodes = [];
+                  let error = null;
+                  try {
+                    nodes = (await this.listFolder(folder)).map(entry => toTreeNode(folder, entry));
+                  } catch (err) {
+                    // The folder may have been removed meanwhile. The tree shows its loading
+                    // indicator until `done()` is called.
+                    log.error('Failed to list a folder of the watch directory:', err);
+                    error = err;
+                  }
+                  // A refresh may have replaced the node. The tree would mix up the old and the new one.
+                  const tree = this.treeNode && this.treeNode.tree;
+                  if (tree && tree.getNodeById(parentNode.id) === parentNode) {
+                    done(error, nodes);
+                  }
                 }}
                 rowRenderer={renderer}
                 shouldSelectNode={(node) => {
@@ -429,16 +473,10 @@ class WatchDirectory extends PureComponent {
                       return;
                     }
                     if (node.props.type === 'd') {
-                      // Toggle expansion for directories
-                      if (node.state.open) {
-                        tree.closeNode(node);
-                      } else {
-                        tree.openNode(node);
-                      }
+                      this.toggleFolder(node);
                       return;
                     }
-                    const file = path.join(node.props.path, node.name);
-                    actions.loadFile(file);
+                    actions.loadFile(getNodePath(node));
                     actions.closeModal();
                   } else if (event.keyCode === 37) { // Left
                     tree.closeNode(node);
@@ -452,6 +490,7 @@ class WatchDirectory extends PureComponent {
                     tree.selectNode(nextNode);
                   }
                 }}
+                onClick={this.handleClickTree}
                 onSelectNode={(node) => {
                   actions.updateModalParams({ selectedNode: node });
                 }}
@@ -463,18 +502,9 @@ class WatchDirectory extends PureComponent {
                     const tree = this.treeNode.tree;
                     const node = tree.getSelectedNode();
 
-                    if (node) {
-                      if (node.props.type === 'd') {
-                        // Toggle expansion for directories
-                        if (node.state.open) {
-                          tree.closeNode(node);
-                        } else {
-                          tree.openNode(node);
-                        }
-                        return;
-                      }
-                      const file = path.join(node.props.path, node.name);
-                      actions.loadFile(file);
+                    // The first click has already opened or closed a folder
+                    if (node && node.props.type === 'f') {
+                      actions.loadFile(getNodePath(node));
                       actions.closeModal();
                     }
                   }, 0);
@@ -525,8 +555,7 @@ class WatchDirectory extends PureComponent {
                 const node = tree.getSelectedNode();
 
                 if (node) {
-                  const file = path.join(node.props.path, node.name);
-                  actions.loadFile(file);
+                  actions.loadFile(getNodePath(node));
                   actions.closeModal();
                 }
               }}

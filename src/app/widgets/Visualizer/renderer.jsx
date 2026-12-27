@@ -116,6 +116,7 @@ const renderer = (node, treeOptions) => {
   const { id, loadOnDemand = false } = node;
   const { depth, open, loading = false, selected = false, filtered } = node.state;
   const more = node.hasChildren();
+  const isFolder = node.props.type === 'd';
   const paddingLeft = (more || loadOnDemand) ? depth * 18 : (depth + 1) * 18;
 
   if (filtered === false) {
@@ -169,14 +170,14 @@ const renderer = (node, treeOptions) => {
         <div className={styles.treeNameCell} title={node.name} style={{ paddingLeft: paddingLeft }}>
           <TreeNodeToggler
             show={more || loadOnDemand}
-            expanded={more && open}
+            expanded={open}
           />
           <i
             className={classNames(
               'fa',
-              { 'fa-folder-open-o': more && open },
-              { 'fa-folder-o': more && !open },
-              { 'fa-file-o': !more }
+              { 'fa-folder-open-o': isFolder && open },
+              { 'fa-folder-o': isFolder && !open },
+              { 'fa-file-o': !isFolder }
             )}
           />
           <Space width="8" />
