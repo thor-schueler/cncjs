@@ -167,7 +167,7 @@ const renderer = (node, treeOptions) => {
       selected={selected}
       disabled={disabled}
     >
-      <TreeNodeColumn>
+      <TreeNodeColumn className={styles.treeNameColumn}>
         <div className={styles.treeNameCell} title={node.name} style={{ paddingLeft: paddingLeft }}>
           <TreeNodeToggler
             show={more || loadOnDemand}

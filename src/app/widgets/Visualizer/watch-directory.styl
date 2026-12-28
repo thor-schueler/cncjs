@@ -20,12 +20,6 @@
     }
 }
 
-.tree-name-cell {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
 .dropzone-over {
     outline: 2px dashed #337ab7;
     outline-offset: -2px;
@@ -59,15 +53,57 @@
     min-height: 24px;
     margin-bottom: 6px;
     white-space: nowrap;
+}
 
-    strong {
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
+.breadcrumb {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
 
     button {
-        padding-top: 0;
-        padding-bottom: 0;
+        border: 0;
+        background: none;
+        color: var(--color-link);
+
+        &:hover:not(:disabled),
+        &:focus:not(:disabled) {
+            text-decoration: underline;
+        }
+
+        &:disabled {
+            color: inherit;
+            cursor: default;
+        }
+    }
+}
+
+.breadcrumb-top,
+.breadcrumb-folder {
+    padding: 0 2px;
+}
+
+.breadcrumb-top,
+.breadcrumb-separator {
+    flex: none;
+}
+
+.breadcrumb-separator {
+    margin: 0 2px;
+    opacity: .6;
+}
+
+// If the path is too long, the names in the middle are shortened, and the last one only if it is
+// very long itself
+.breadcrumb-folder {
+    flex: 0 1 auto;
+    min-width: 28px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &:last-child {
+        flex: none;
+        max-width: 60%;
     }
 }
 

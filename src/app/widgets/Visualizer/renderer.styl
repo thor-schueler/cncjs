@@ -42,6 +42,18 @@
     }
 }
 
+// The column takes its width from the `colgroup`. Without this, a long name would widen it, and the
+// columns would no longer be below their headers.
+.tree-name-column {
+    max-width: 0;
+}
+
+.tree-name-cell {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 // Marks where the name is, for the field to rename it
 .tree-name {
     white-space: pre;

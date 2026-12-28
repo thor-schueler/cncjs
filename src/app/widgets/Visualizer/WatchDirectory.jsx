@@ -13,6 +13,7 @@ import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
 import renderer from './renderer';
 import styles from './renderer.styl';
+import WatchDirectoryBreadcrumb from './WatchDirectoryBreadcrumb';
 import WatchDirectoryNameForm from './WatchDirectoryNameForm';
 import {
   NEW_FOLDER_NODE_ID,
@@ -208,8 +209,8 @@ class WatchDirectory extends PureComponent {
         tree.selectNode(nodeToSelect, { autoScroll: false, silent: true });
       }
       tree.scrollTop(scrollTop);
-      if (newNode && !this.isInView(newNode)) {
-        tree.scrollToNode(newNode);
+      if (newNode) {
+        this.scrollIntoView(newNode);
       }
       this.props.actions.updateModalParams({ selectedNode: tree.getSelectedNode() });
       this.fitHeaderColumns();
@@ -244,6 +245,16 @@ class WatchDirectory extends PureComponent {
       const rowRect = row.getBoundingClientRect();
       const viewRect = scrollElement.getBoundingClientRect();
       return rowRect.top >= viewRect.top && rowRect.bottom <= viewRect.bottom;
+    }
+
+    /**
+     * @brief Scrolls to the row of a tree node if it is not completely visible.
+     * @param node - the tree node
+     */
+    scrollIntoView(node) {
+      if (!this.isInView(node)) {
+        this.treeNode.tree.scrollToNode(node);
+      }
     }
 
     /**
@@ -352,8 +363,18 @@ class WatchDirectory extends PureComponent {
       this.setState({ failed: [] });
     };
 
-    handleClickUseTopLevel = () => {
-      this.treeNode.tree.selectNode(null);
+    /**
+     * @brief Selects a folder in the tree and scrolls to it.
+     * @param folder - path relative to the watch directory; empty to select nothing, which stands
+     *   for the watch directory itself
+     */
+    handleSelectFolder = (folder) => {
+      const { tree } = this.treeNode;
+      const node = folder ? tree.getNodeById(getNodeId(folder)) : null;
+      tree.selectNode(node, { autoScroll: false });
+      if (node) {
+        this.scrollIntoView(node);
+      }
     };
 
     handleClickNewFolder = () => {
@@ -418,8 +439,8 @@ class WatchDirectory extends PureComponent {
 
     scrollToNamedNode() {
       const node = this.getNamedNode();
-      if (node && !this.isInView(node)) {
-        this.treeNode.tree.scrollToNode(node);
+      if (node) {
+        this.scrollIntoView(node);
       }
     }
 
@@ -714,16 +735,12 @@ class WatchDirectory extends PureComponent {
             <div className={watchDirectoryStyles.target}>
               {i18n._('Target folder:')}
               <Space width="4" />
-              <strong title={targetFolder}>{targetFolder || i18n._('Top level')}</strong>
-              {targetFolder && (
-                <button
-                  type="button"
-                  className="btn btn-link"
-                  onClick={this.handleClickUseTopLevel}
-                >
-                  {i18n._('Use top level')}
-                </button>
-              )}
+              <WatchDirectoryBreadcrumb
+                folder={targetFolder}
+                isSelected={!selectedNode || selectedNode.props.type === 'd'}
+                disabled={Boolean(naming)}
+                onSelectFolder={this.handleSelectFolder}
+              />
             </div>
             <div
               ref={(node) => {

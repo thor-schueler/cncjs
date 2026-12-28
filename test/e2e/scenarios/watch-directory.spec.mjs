@@ -183,10 +183,11 @@ test('the watch directory uploads into the selected folder and asks before repla
   const chooseFiles = files => dialog.locator('input[type=file]')
     .setInputFiles(files.map(([name, text]) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })));
   const message = dialog.getByRole('alert');
-  const target = dialog.locator('strong').first();
+  const breadcrumb = dialog.getByRole('navigation', { name: 'Target folder:' });
+  const expectTarget = folder => expect(breadcrumb).toHaveText(['./', ...folder.split('/').filter(Boolean)].join('›'));
 
   // Without a selection, uploads go to the top level
-  await expect(target).toHaveText('Top level');
+  await expectTarget('');
   await chooseFiles([['first.nc', 'G0 größer'], ['empty.nc', '']]);
   await expect(rowOf(page, 'first.nc')).toBeVisible();
   await expect(rowOf(page, 'empty.nc')).toBeVisible();
@@ -194,7 +195,7 @@ test('the watch directory uploads into the selected folder and asks before repla
 
   // Into the selected folder; those that exist are not touched before the answer
   await clickName(page, folder);
-  await expect(target).toHaveText(folder);
+  await expectTarget(folder);
   await chooseFiles([['new.nc', 'new'], ['kept.nc', 'new'], ['replaced.nc', 'new']]);
   await expect(message).toContainText(`Already in ${folder}: kept.nc, replaced.nc`);
   expect(await watch.read(`${folder}/new.nc`)).toBe('new');
@@ -205,11 +206,11 @@ test('the watch directory uploads into the selected folder and asks before repla
 
   // The answer applies to the folder of the upload, also if another one is selected by then
   await clickName(page, 'kept.nc');
-  await expect(target).toHaveText(folder);
+  await expectTarget(folder);
   await chooseFiles([['replaced.nc', 'new']]);
   await expect(message).toContainText('replaced.nc');
-  await dialog.getByRole('button', { name: 'Use top level' }).click();
-  await expect(target).toHaveText('Top level');
+  await breadcrumb.getByRole('button', { name: './', exact: true }).click();
+  await expectTarget('');
   await message.getByRole('button', { name: 'Replace' }).click();
   await expect(message).toHaveCount(0);
   await expect.poll(() => watch.read(`${folder}/replaced.nc`)).toBe('new');
@@ -241,7 +242,8 @@ test('the watch directory creates and renames folders and files', async ({ cnc }
   const form = dialog.locator('form');
   const field = form.getByRole('textbox');
   const message = dialog.getByRole('alert');
-  const target = dialog.locator('strong').first();
+  const breadcrumb = dialog.getByRole('navigation', { name: 'Target folder:' });
+  const expectTarget = folder => expect(breadcrumb).toHaveText(['./', ...folder.split('/').filter(Boolean)].join('›'));
   const newRow = page.locator('tr[data-id="/"]');
   // The field has to be in the row, and must cover the name
   const expectFieldIn = row => expect.poll(async () => {
@@ -259,9 +261,9 @@ test('the watch directory creates and renames folders and files', async ({ cnc }
   await page.keyboard.press('Enter');
   await expect(form).toHaveCount(0);
   await expect(newRow).toHaveCount(0);
-  await expect(target).toHaveText('zz a&b "1"');
+  await expectTarget('zz a&b "1"');
   await expect(rowOf(page, 'zz a&b "1"')).toBeInViewport();
-  await button('Use top level').click();
+  await breadcrumb.getByRole('button', { name: './', exact: true }).click();
 
   // Into a closed folder, which is opened for it
   await page.locator('tr[data-id]').first().evaluate(row => {
@@ -303,7 +305,7 @@ test('the watch directory creates and renames folders and files', async ({ cnc }
   });
   await expectFieldIn(newRow);
   await button('Save').click();
-  await expect(target).toHaveText('job/s2');
+  await expectTarget('job/s2');
 
   // Clicking elsewhere cancels, and still selects what is clicked
   await button('New folder').click();
@@ -325,7 +327,7 @@ test('the watch directory creates and renames folders and files', async ({ cnc }
   await page.keyboard.type('Größe');
   await expect(field).toHaveValue('Größe');
   await page.keyboard.press('Enter');
-  await expect(target).toHaveText('Größe');
+  await expectTarget('Größe');
   await expect(rowOf(page, 'op1.nc')).toBeVisible();
   await expect(rowOf(page, 'job')).toHaveCount(0);
   await page.waitForTimeout(1000);
@@ -354,4 +356,75 @@ test('the watch directory creates and renames folders and files', async ({ cnc }
   // The renamed file can be loaded from its new place
   await page.getByRole('button', { name: 'Load G-code', exact: true }).click();
   await expect(page.getByText('Größe/s1/face.nc').first()).toBeAttached();
+});
+
+test('the watch directory selects folders with the breadcrumb', async ({ cnc }) => {
+  const { page } = cnc;
+  const watch = await createWatchApi(page);
+  await watch.write('job/s1/op1.nc');
+  await watch.createFolder('job/s1/rough');
+  for (let index = 0; index < 20; ++index) {
+    await watch.write(`job/s1/part ${index + 10}.nc`);
+  }
+  await openDialog(page, cnc.port);
+
+  const dialog = page.locator('table').filter({ hasText: 'Date modified' }).locator('xpath=../..');
+  const breadcrumb = dialog.getByRole('navigation', { name: 'Target folder:' });
+  const level = name => breadcrumb.getByRole('button', { name, exact: true });
+
+  // Nothing is selected: the top level is the target and there is nothing to click
+  await expect(breadcrumb).toHaveText('./');
+  await expect(breadcrumb.getByRole('button')).toHaveCount(0);
+
+  // Of a selected folder, the folders above it can be clicked
+  await clickName(page, 'job');
+  await clickName(page, 's1');
+  await clickName(page, 'rough');
+  await expect(breadcrumb).toHaveText('./›job›s1›rough');
+  await expect(breadcrumb.getByRole('button')).toHaveText(['./', 'job', 's1']);
+
+  // Of a selected file, its folder too. The clicked folder is scrolled into view and stays open.
+  await clickName(page, 'part 10.nc');
+  await expect(breadcrumb).toHaveText('./›job›s1');
+  await expect(level('s1')).toBeVisible();
+  await rowOf(page, 'part 10.nc').evaluate(row => {
+    row.closest('table').parentElement.scrollTop = 10000;
+  });
+  await expect(rowOf(page, 'job')).not.toBeInViewport();
+  await level('s1').click();
+  await expect.poll(() => isSelected(page, 's1')).toBe(true);
+  await expect(rowOf(page, 's1')).toBeInViewport();
+  await expect(rowOf(page, 'op1.nc')).toBeAttached();
+  await expect(level('s1')).toHaveCount(0);
+  await level('job').click();
+  await expect.poll(() => isSelected(page, 'job')).toBe(true);
+  await expect(breadcrumb).toHaveText('./›job');
+
+  // A long path stays on one line, and so does a long name in the list
+  await watch.write(`job/${'long name '.repeat(20)}end/op1.nc`);
+  await watch.createFolder(`job/${'long name '.repeat(20)}end/rough`);
+  const height = async locator => (await locator.boundingBox()).height;
+  const breadcrumbHeight = await height(breadcrumb);
+  const longRow = page.locator('tr[data-id]', { hasText: 'long name' });
+  await expect(longRow).toBeVisible();
+  expect(await height(longRow)).toBe(await height(rowOf(page, 'job')));
+  const dateHeader = await dialog.locator('th').nth(1).boundingBox();
+  const dateColumn = await longRow.locator('td').nth(1).boundingBox();
+  expect(Math.abs(dateHeader.x - dateColumn.x)).toBeLessThan(5);
+  await longRow.locator('.fa-chevron-right').click();
+  await clickName(page, 'rough');
+  await expect(breadcrumb).toHaveText(/long name end›rough$/);
+  expect(await height(breadcrumb)).toBe(breadcrumbHeight);
+  const last = breadcrumb.locator('[aria-current]');
+  expect(await last.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await level('job').click();
+
+  // It has no effect while something is being named
+  await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
+  await expect(level('./')).toBeDisabled();
+  await page.keyboard.press('Escape');
+
+  await level('./').click();
+  await expect(breadcrumb).toHaveText('./');
+  await expect.poll(() => isSelected(page, 'job')).toBe(false);
 });
