@@ -176,12 +176,13 @@ const renderer = (node, treeOptions) => {
           <i
             className={classNames(
               'fa',
+              styles.treeNodeIcon,
               { 'fa-folder-open-o': isFolder && open },
               { 'fa-folder-o': isFolder && !open },
               { 'fa-file-o': !isFolder }
             )}
           />
-          <Space width="8" />
+          <Space width="6" />
           <span className={styles.treeName}>{node.name}</span>
           <TreeNodeLoader show={loading} />
         </div>

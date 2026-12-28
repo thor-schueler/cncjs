@@ -636,8 +636,8 @@ class WatchDirectory extends PureComponent {
         col = col.nextSibling;
       }
 
-      // Reserve 8px on the right edge for the vertical scrollbar
-      const available = elTree.clientWidth - 8;
+      // The rows end at the scrollbar, whose width depends on the browser
+      const available = this.treeNode.tree.scrollElement.clientWidth;
 
       // Keep compact columns bounded so the name column gets the remaining space.
       const maxColumnRatios = [0, 0.24, 0.14, 0.1];
@@ -655,14 +655,22 @@ class WatchDirectory extends PureComponent {
       child = row.firstChild;
       col = colgroup.firstChild;
       while (child && col) {
-        col.style.minWidth = widths[i] + 'px';
+        // The name column gives way if the others need more room for their text
+        col.style.minWidth = (i > 0) ? widths[i] + 'px' : 0;
         col.style.width = widths[i] + 'px';
-        tableHeaders[i].style.width = widths[i] + 'px';
         ++i;
 
         child = child.nextSibling;
         col = col.nextSibling;
       }
+
+      // The browser may still widen a column to fit its text, so the headers take the actual widths
+      const columnWidths = Array.from(row.children, cell => cell.getBoundingClientRect().width);
+      elTable.style.tableLayout = 'fixed';
+      elTable.style.width = row.getBoundingClientRect().width + 'px';
+      columnWidths.forEach((width, column) => {
+        tableHeaders[column].style.width = width + 'px';
+      });
     };
 
     render() {
@@ -760,7 +768,7 @@ class WatchDirectory extends PureComponent {
                 >
                   <thead>
                     <tr>
-                      <th style={{ paddingLeft: 20 }}>{i18n._('Name')}</th>
+                      <th style={{ paddingLeft: 21 }}>{i18n._('Name')}</th>
                       <th>{i18n._('Date modified')}</th>
                       <th>{i18n._('Type')}</th>
                       <th>{i18n._('Size')}</th>

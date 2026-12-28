@@ -434,3 +434,47 @@ test('the watch directory selects folders with the breadcrumb', async ({ cnc }) 
   await expect(breadcrumb).toHaveText('Watch Directory');
   await expect.poll(() => isSelected(page, 'job')).toBe(false);
 });
+
+test('the watch directory lines up names, icons and column headers', async ({ cnc }) => {
+  const { page } = cnc;
+  const watch = await createWatchApi(page);
+  await watch.write('job1/op1.nc');
+  await watch.createFolder('job2');
+  await watch.write('top.nc');
+  // The browser of the tests hides scrollbars. A border takes the space of a wide one.
+  await page.addStyleTag({ content: '.infinite-tree-scroll { border-right: 17px solid gray; }' });
+  await openDialog(page, cnc.port);
+
+  const dialog = page.locator('table').filter({ hasText: 'Date modified' }).locator('xpath=../../..');
+  const list = page.locator('.infinite-tree-scroll');
+  expect(await list.evaluate(el => el.offsetWidth - el.clientWidth)).toBe(17);
+
+  // Where the text of an element starts, without its padding
+  const textStart = locator => locator.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().left;
+  });
+  const nameStart = name => textStart(rowOf(page, name).locator('span', { hasText: name }).last());
+  const expectAligned = async () => {
+    for (const column of [1, 2, 3]) {
+      const header = await textStart(dialog.locator('th').nth(column));
+      const cell = await textStart(rowOf(page, 'top.nc').locator('td').nth(column));
+      expect(Math.abs(header - cell)).toBeLessThan(1);
+    }
+  };
+  await expectAligned();
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect.poll(async () => (await list.boundingBox()).width).toBeLessThan(700);
+  await expectAligned();
+  // The last column is not cut off
+  const lastCell = await rowOf(page, 'top.nc').locator('td').last().boundingBox();
+  const listEnd = await list.evaluate(el => el.getBoundingClientRect().left + el.clientWidth);
+  expect(lastCell.x + lastCell.width).toBeLessThanOrEqual(listEnd + 1);
+
+  // An open folder, a closed one and a file on the same level
+  await clickName(page, 'job1');
+  await expect(rowOf(page, 'op1.nc')).toBeVisible();
+  expect(await nameStart('job1')).toBe(await nameStart('job2'));
+  expect(await nameStart('top.nc')).toBe(await nameStart('job2'));
+});
