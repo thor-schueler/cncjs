@@ -1,5 +1,6 @@
 import classNames from 'classnames';
 import isEqual from 'lodash/isEqual';
+import path from 'path';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import ReactDOM from 'react-dom';
@@ -12,7 +13,14 @@ import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
 import renderer from './renderer';
 import styles from './renderer.styl';
-import { getNodePath, loadTreeNodes, toTreeNode } from './watch-directory-nodes';
+import {
+  getNodeId,
+  getNodePath,
+  getTargetFolder,
+  loadTreeNodes,
+  toTreeNode
+} from './watch-directory-nodes';
+import { uploadFiles } from './watch-directory-upload';
 import watchDirectoryStyles from './watch-directory.styl';
 
 class WatchDirectory extends PureComponent {
@@ -36,6 +44,10 @@ class WatchDirectory extends PureComponent {
       dragging: false,
       uploading: false,
       uploadProgress: 0,
+      // Files that were not uploaded because they exist, until the user decides: { folder, files }
+      existing: null,
+      // Files that could not be uploaded: [{ file, message }]
+      failed: [],
       refreshing: false
     };
 
@@ -172,7 +184,7 @@ class WatchDirectory extends PureComponent {
 
     handleChangeUploadFiles = (event) => {
       const files = Array.from(event.target.files || []);
-      this.uploadFiles(files);
+      this.upload(files, this.getTargetFolder());
     };
 
     handleDragOver = (event) => {
@@ -194,7 +206,7 @@ class WatchDirectory extends PureComponent {
       event.preventDefault();
       this.setState({ dragging: false });
       const files = Array.from(event.dataTransfer.files || []);
-      this.uploadFiles(files);
+      this.upload(files, this.getTargetFolder());
     };
 
     handleClickDropzone = (event) => {
@@ -215,8 +227,11 @@ class WatchDirectory extends PureComponent {
       if (toggler && toggler.contains(event.target)) {
         return;
       }
-      const node = this.treeNode.tree.getNodeById(row.getAttribute('data-id'));
+      const tree = this.treeNode.tree;
+      const node = tree.getNodeById(row.getAttribute('data-id'));
       if (node && node.props.type === 'd') {
+        // Opening the folder replaces the clicked row, so the tree would not select it afterwards
+        tree.selectNode(node);
         this.toggleFolder(node);
       }
     };
@@ -229,51 +244,73 @@ class WatchDirectory extends PureComponent {
       }, 200);
     };
 
-    uploadFiles = (files) => {
+    handleClickReplace = () => {
+      const { folder, files } = this.state.existing;
+      this.upload(files, folder, { overwrite: true });
+    };
+
+    handleClickKeepExisting = () => {
+      this.setState({ existing: null });
+    };
+
+    handleClickDismissFailed = () => {
+      this.setState({ failed: [] });
+    };
+
+    handleClickUseTopLevel = () => {
+      this.treeNode.tree.selectNode(null);
+    };
+
+    /**
+     * @brief Gives the folder that uploads go to: the selected folder, or that of the selected file.
+     * @return the path relative to the watch directory; empty for the watch directory itself
+     */
+    getTargetFolder() {
+      return getTargetFolder(this.treeNode.tree.getSelectedNode());
+    }
+
+    /**
+     * @brief Uploads files, and keeps those that exist or fail in the state to be shown.
+     * @param files - the `File` objects
+     * @param folder - path of the folder to upload to, relative to the watch directory
+     * @param options.overwrite - whether to replace existing files
+     */
+    async upload(files, folder, { overwrite = false } = {}) {
       if (files.length === 0 || this.state.uploading) {
         return;
       }
-      this.setState({ uploading: true, uploadProgress: 0 });
+      this.setState({ uploading: true, uploadProgress: 0, existing: null, failed: [] });
 
-      const readers = files.map((file) => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          resolve({ file, data: reader.result });
-        };
-        reader.onerror = reject;
-        reader.readAsText(file);
-      }));
+      const { existing, failed } = await uploadFiles(files, {
+        overwrite,
+        uploadFile: (file, onProgress) => api.watch.uploadFile({
+          file: path.join(folder, file.name),
+          data: file,
+          overwrite,
+          onProgress
+        }),
+        onProgress: (uploadProgress) => this.setState({ uploadProgress })
+      });
+      failed.forEach(({ file, message }) => {
+        log.error(`Failed to upload ${JSON.stringify(file.name)} to the watch directory: ${message}`);
+      });
 
-      Promise.all(readers)
-        .then((results) => {
-          // Aggregate upload progress across files, weighted by file size
-          const progressOf = new Map(results.map(({ file }) => [file, 0]));
-          const totalBytes = results.reduce((sum, { file }) => sum + file.size, 0);
-          const updateProgress = () => {
-            const uploaded = [...progressOf.values()].reduce((sum, value) => sum + value, 0);
-            const percent = totalBytes > 0 ? (uploaded / totalBytes) * 100 : 100;
-            this.setState({ uploadProgress: Math.min(100, Math.round(percent)) });
-          };
-          const onProgress = (file) => (event) => {
-            const { direction, loaded = 0 } = { ...event };
-            if (direction !== 'upload') {
-              return;
-            }
-            progressOf.set(file, Math.min(loaded, file.size));
-            updateProgress();
-          };
-
-          return Promise.all(results.map(({ file, data }) => {
-            return api.watch.uploadFile({ file: file.name, data: data, onProgress: onProgress(file) });
-          }));
-        })
-        .catch((err) => {
-          log.error('Failed to upload files to the watch directory:', err);
-        })
-        .then(() => {
-          this.setState({ uploading: false, uploadProgress: 0 });
-        });
-    };
+      const tree = this.treeNode && this.treeNode.tree;
+      if (!tree) { // The dialog was closed meanwhile
+        return;
+      }
+      this.setState({
+        uploading: false,
+        uploadProgress: 0,
+        existing: existing.length > 0 ? { folder, files: existing } : null,
+        failed
+      });
+      // Show what was uploaded into a closed folder
+      const folderNode = tree.getNodeById(getNodeId(folder));
+      if (folderNode && !folderNode.state.open) {
+        tree.openNode(folderNode);
+      }
+    }
 
     addColumnGroup() {
       if (!this.treeNode) {
@@ -294,7 +331,8 @@ class WatchDirectory extends PureComponent {
       }
     }
 
-    fitHeaderColumns() {
+    // An arrow function because it is also a listener for the `resize` event
+    fitHeaderColumns = () => {
       const ready = this.tableNode && this.treeNode;
       if (!ready) {
         return;
@@ -346,12 +384,13 @@ class WatchDirectory extends PureComponent {
         child = child.nextSibling;
         col = col.nextSibling;
       }
-    }
+    };
 
     render() {
       const { state, actions } = this.props;
       const { selectedNode = null } = state.modal.params;
-      const { dragging, uploading, uploadProgress, refreshing } = this.state;
+      const { dragging, uploading, uploadProgress, existing, failed, refreshing } = this.state;
+      const targetFolder = getTargetFolder(selectedNode);
       const canUpload = selectedNode && selectedNode.props.type === 'f';
 
       return (
@@ -376,9 +415,9 @@ class WatchDirectory extends PureComponent {
                 onClick={this.handleClickUpload}
                 disabled={uploading}
               >
-                <i aria-hidden="true" className="fa fa-plus" />
+                <i aria-hidden="true" className="fa fa-upload" />
                 <Space width="4" />
-                {i18n._('Add')}
+                {i18n._('Upload')}
               </button>
               {uploading && (
                 <i aria-hidden="true" className="fa fa-circle-o-notch fa-spin" style={{ marginLeft: 8 }} />
@@ -393,6 +432,20 @@ class WatchDirectory extends PureComponent {
               >
                 <i aria-hidden="true" className={classNames('fa fa-refresh', { 'fa-spin': refreshing })} />
               </button>
+            </div>
+            <div className={watchDirectoryStyles.target}>
+              {i18n._('Target folder:')}
+              <Space width="4" />
+              <strong title={targetFolder}>{targetFolder || i18n._('Top level')}</strong>
+              {targetFolder && (
+                <button
+                  type="button"
+                  className="btn btn-link"
+                  onClick={this.handleClickUseTopLevel}
+                >
+                  {i18n._('Use top level')}
+                </button>
+              )}
             </div>
             <div
               ref={(node) => {
@@ -538,6 +591,52 @@ class WatchDirectory extends PureComponent {
                 </div>
               )}
             </div>
+            {existing && (
+              <div role="alert" className={classNames(watchDirectoryStyles.message, watchDirectoryStyles.messageWarning)}>
+                <div className={watchDirectoryStyles.messageText}>
+                  {i18n._('Already in {{folder}}:', {
+                    folder: existing.folder || i18n._('Top level'),
+                    interpolation: { escapeValue: false }
+                  })}
+                  {' '}
+                  <strong>{existing.files.map(file => file.name).join(', ')}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-default"
+                  onClick={this.handleClickKeepExisting}
+                >
+                  {i18n._('Keep existing')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={this.handleClickReplace}
+                >
+                  {i18n._('Replace')}
+                </button>
+              </div>
+            )}
+            {failed.length > 0 && (
+              <div role="alert" className={classNames(watchDirectoryStyles.message, watchDirectoryStyles.messageError)}>
+                <div className={watchDirectoryStyles.messageText}>
+                  {i18n._('Could not be uploaded:')}
+                  {failed.map(({ file, message }) => (
+                    <div key={file.name}>
+                      <strong>{file.name}</strong>
+                      {message && ` (${message})`}
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-default"
+                  onClick={this.handleClickDismissFailed}
+                >
+                  {i18n._('OK')}
+                </button>
+              </div>
+            )}
           </Modal.Body>
           <Modal.Footer>
             <button

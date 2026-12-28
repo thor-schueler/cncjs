@@ -698,5 +698,13 @@
   "Show command input": "Показать поле ввода команд",
   "Heightmap opacity": "Непрозрачность карты высот",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Уменьшите непрозрачность, чтобы лучше видеть траекторию инструмента. Подписи смещений по оси Z останутся видимыми.",
-  "Heightmap opacity: {{opacity}}%": "Непрозрачность карты высот: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Непрозрачность карты высот: {{opacity}} %",
+  "Upload": "Загрузить",
+  "Target folder:": "Папка назначения:",
+  "Top level": "Верхний уровень",
+  "Use top level": "Использовать верхний уровень",
+  "Already in {{folder}}:": "Уже есть в {{folder}}:",
+  "Keep existing": "Оставить существующие",
+  "Replace": "Заменить",
+  "Could not be uploaded:": "Не удалось загрузить:"
 }

@@ -16,6 +16,19 @@ export const getNodeId = (filePath) => encodeURIComponent(filePath);
 export const getNodePath = (node) => path.join(node.props.path, node.name);
 
 /**
+ * @brief Gives the folder that an upload goes to.
+ * @param node - the selected tree node, or null
+ * @return the path of the selected folder, or of the folder of the selected file, relative to the
+ *   watch directory; empty for the watch directory itself
+ */
+export const getTargetFolder = (node) => {
+  if (!node) {
+    return '';
+  }
+  return node.props.type === 'd' ? getNodePath(node) : node.props.path;
+};
+
+/**
  * @brief Converts an entry of a folder listing to a tree node.
  * @param folder - path of the folder relative to the watch directory
  * @param entry - the entry as listed by the server: name, type, size and times

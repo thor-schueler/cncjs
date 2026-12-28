@@ -696,5 +696,13 @@
   "Show command input": "Komut girişini göster",
   "Heightmap opacity": "Yükseklik haritası opaklığı",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Takım yolunu daha net görmek için opaklığı azaltın. Z ofseti etiketleri görünür kalır.",
-  "Heightmap opacity: {{opacity}}%": "Yükseklik haritası opaklığı: %{{opacity}}"
+  "Heightmap opacity: {{opacity}}%": "Yükseklik haritası opaklığı: %{{opacity}}",
+  "Upload": "Yükle",
+  "Target folder:": "Hedef klasör:",
+  "Top level": "En üst düzey",
+  "Use top level": "En üst düzeyi kullan",
+  "Already in {{folder}}:": "{{folder}} içinde zaten var:",
+  "Keep existing": "Mevcut olanı koru",
+  "Replace": "Değiştir",
+  "Could not be uploaded:": "Yüklenemedi:"
 }

@@ -695,5 +695,13 @@
   "Show command input": "コマンド入力を表示",
   "Heightmap opacity": "ハイトマップの不透明度",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "不透明度を下げると、ツールパスが見やすくなります。Zオフセットのラベルは引き続き表示されます。",
-  "Heightmap opacity: {{opacity}}%": "ハイトマップの不透明度：{{opacity}}%"
+  "Heightmap opacity: {{opacity}}%": "ハイトマップの不透明度：{{opacity}}%",
+  "Upload": "アップロード",
+  "Target folder:": "アップロード先フォルダー:",
+  "Top level": "最上位",
+  "Use top level": "最上位を使用",
+  "Already in {{folder}}:": "{{folder}} に既に存在します:",
+  "Keep existing": "既存のファイルを保持",
+  "Replace": "置き換え",
+  "Could not be uploaded:": "アップロードできませんでした:"
 }

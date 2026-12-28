@@ -696,5 +696,13 @@
   "Show command input": "Befehlseingabe einblenden",
   "Heightmap opacity": "Deckkraft der Höhenkarte",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verringern Sie die Deckkraft, damit der Werkzeugweg besser sichtbar ist. Die Beschriftungen der Z-Abweichungen bleiben sichtbar.",
-  "Heightmap opacity: {{opacity}}%": "Deckkraft der Höhenkarte: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Deckkraft der Höhenkarte: {{opacity}} %",
+  "Upload": "Hochladen",
+  "Target folder:": "Zielordner:",
+  "Top level": "Oberste Ebene",
+  "Use top level": "Oberste Ebene verwenden",
+  "Already in {{folder}}:": "Bereits vorhanden in {{folder}}:",
+  "Keep existing": "Vorhandene behalten",
+  "Replace": "Ersetzen",
+  "Could not be uploaded:": "Konnte nicht hochgeladen werden:"
 }

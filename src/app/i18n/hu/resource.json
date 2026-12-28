@@ -696,5 +696,13 @@
   "Show command input": "Parancsbevitel megjelenítése",
   "Heightmap opacity": "A magasságtérkép fedettsége",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Csökkentse a fedettséget, hogy jobban lássa a szerszámpályát. A Z irányú eltérések feliratai láthatók maradnak.",
-  "Heightmap opacity: {{opacity}}%": "A magasságtérkép fedettsége: {{opacity}}%"
+  "Heightmap opacity: {{opacity}}%": "A magasságtérkép fedettsége: {{opacity}}%",
+  "Upload": "Feltöltés",
+  "Target folder:": "Célmappa:",
+  "Top level": "Legfelső szint",
+  "Use top level": "Legfelső szint használata",
+  "Already in {{folder}}:": "Már létezik itt: {{folder}}:",
+  "Keep existing": "Meglévő megtartása",
+  "Replace": "Csere",
+  "Could not be uploaded:": "Nem sikerült feltölteni:"
 }

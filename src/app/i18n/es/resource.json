@@ -697,5 +697,13 @@
   "Show command input": "Mostrar la entrada de comandos",
   "Heightmap opacity": "Opacidad del mapa de alturas",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Reduce la opacidad para ver mejor la trayectoria de la herramienta. Las etiquetas de los desplazamientos en Z siguen visibles.",
-  "Heightmap opacity: {{opacity}}%": "Opacidad del mapa de alturas: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Opacidad del mapa de alturas: {{opacity}} %",
+  "Upload": "Subir",
+  "Target folder:": "Carpeta de destino:",
+  "Top level": "Nivel superior",
+  "Use top level": "Usar el nivel superior",
+  "Already in {{folder}}:": "Ya existe en {{folder}}:",
+  "Keep existing": "Conservar existentes",
+  "Replace": "Reemplazar",
+  "Could not be uploaded:": "No se pudo subir:"
 }

@@ -259,12 +259,22 @@ watch.readFile = (options) => new Promise((resolve, reject) => {
     });
 });
 
+/**
+ * @brief Uploads a file to the watch directory. Its bytes are sent as they are.
+ * @param options.file - path to write to, relative to the watch directory
+ * @param options.data - the `File` or `Blob` to upload
+ * @param options.overwrite - whether to replace an existing file; if not, the request fails with 409
+ * @param options.onProgress - optional listener for the progress events of the request
+ * @return a promise of the response; it rejects with the response, or undefined if there is none
+ */
 watch.uploadFile = (options) => new Promise((resolve, reject) => {
-  const { file, data, onProgress } = { ...options };
+  const { file, data, overwrite, onProgress } = { ...options };
 
   const request = authrequest
     .put('/api/watch/file')
-    .send({ file, data });
+    .query({ file, overwrite })
+    .type('application/octet-stream')
+    .send(data);
 
   if (typeof onProgress === 'function') {
     request.on('progress', onProgress);

@@ -698,5 +698,13 @@
   "Show command input": "Zobrazit pole pro příkazy",
   "Heightmap opacity": "Neprůhlednost výškové mapy",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Snižte neprůhlednost, aby byla dráha nástroje lépe vidět. Popisky odchylek v ose Z zůstanou viditelné.",
-  "Heightmap opacity: {{opacity}}%": "Neprůhlednost výškové mapy: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Neprůhlednost výškové mapy: {{opacity}} %",
+  "Upload": "Nahrát",
+  "Target folder:": "Cílová složka:",
+  "Top level": "Nejvyšší úroveň",
+  "Use top level": "Použít nejvyšší úroveň",
+  "Already in {{folder}}:": "Již existuje v {{folder}}:",
+  "Keep existing": "Ponechat stávající",
+  "Replace": "Nahradit",
+  "Could not be uploaded:": "Nepodařilo se nahrát:"
 }

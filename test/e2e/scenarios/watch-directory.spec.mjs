@@ -14,6 +14,12 @@ async function createWatchApi(page) {
     expect(response.ok(), `${method} ${path} ${JSON.stringify(data)}`).toBe(true);
   };
   return {
+    read: async (file) => {
+      const response = await page.request.get(`${origin}/api/watch/file?file=${encodeURIComponent(file)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return response.ok() ? (await response.json()).data : null;
+    },
     write: (file, data = 'G0 X1\n') => send('PUT', 'file', { file, data, createFolders: true }),
     createFolder: folder => send('PUT', 'folder', { folder }),
     renameFile: (file, to) => send('POST', 'file/rename', { file, to }),
@@ -89,8 +95,10 @@ test('the watch directory opens, closes and deselects by clicking', async ({ cnc
 
   await clickName(page, 'job');
   await expect(rowOf(page, 'op1.nc')).toBeVisible();
+  await expect.poll(() => isSelected(page, 'job')).toBe(true);
   await clickName(page, 'job');
   await expect(rowOf(page, 'op1.nc')).toHaveCount(0);
+  expect(await isSelected(page, 'job')).toBe(true);
 
   // The arrow toggles once, and so does a double click
   await rowOf(page, 'job').locator('.fa-chevron-right').click();
@@ -134,4 +142,60 @@ test('the watch directory loads a file whose path has special characters', async
   await page.getByRole('button', { name: 'Load G-code', exact: true }).click();
   await expect(page.getByText(`${names[0]}/${names[0]}.nc`).first()).toBeAttached();
   expect(errors).toEqual([]);
+});
+
+test('the watch directory uploads into the selected folder and asks before replacing', async ({ cnc }) => {
+  const { page } = cnc;
+  const watch = await createWatchApi(page);
+  const folder = 'a&b "1"';
+  await watch.write(`${folder}/kept.nc`, 'old');
+  await watch.write(`${folder}/replaced.nc`, 'old');
+  await watch.write('top.nc', 'old');
+  await openDialog(page, cnc.port);
+
+  const dialog = page.locator('table').filter({ hasText: 'Date modified' }).locator('xpath=../..');
+  const chooseFiles = files => dialog.locator('input[type=file]')
+    .setInputFiles(files.map(([name, text]) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })));
+  const message = dialog.getByRole('alert');
+  const target = dialog.locator('strong').first();
+
+  // Without a selection, uploads go to the top level
+  await expect(target).toHaveText('Top level');
+  await chooseFiles([['first.nc', 'G0 größer'], ['empty.nc', '']]);
+  await expect(rowOf(page, 'first.nc')).toBeVisible();
+  await expect(rowOf(page, 'empty.nc')).toBeVisible();
+  expect(await watch.read('first.nc')).toBe('G0 größer');
+
+  // Into the selected folder; those that exist are not touched before the answer
+  await clickName(page, folder);
+  await expect(target).toHaveText(folder);
+  await chooseFiles([['new.nc', 'new'], ['kept.nc', 'new'], ['replaced.nc', 'new']]);
+  await expect(message).toContainText(`Already in ${folder}: kept.nc, replaced.nc`);
+  expect(await watch.read(`${folder}/new.nc`)).toBe('new');
+  expect(await watch.read(`${folder}/kept.nc`)).toBe('old');
+  await message.getByRole('button', { name: 'Keep existing' }).click();
+  await expect(message).toHaveCount(0);
+  expect(await watch.read(`${folder}/replaced.nc`)).toBe('old');
+
+  // The answer applies to the folder of the upload, also if another one is selected by then
+  await clickName(page, 'kept.nc');
+  await expect(target).toHaveText(folder);
+  await chooseFiles([['replaced.nc', 'new']]);
+  await expect(message).toContainText('replaced.nc');
+  await dialog.getByRole('button', { name: 'Use top level' }).click();
+  await expect(target).toHaveText('Top level');
+  await message.getByRole('button', { name: 'Replace' }).click();
+  await expect(message).toHaveCount(0);
+  await expect.poll(() => watch.read(`${folder}/replaced.nc`)).toBe('new');
+  expect(await watch.read('replaced.nc')).toBe(null);
+  expect(await watch.read(`${folder}/kept.nc`)).toBe('old');
+
+  // A file cannot take the name of a folder
+  await watch.createFolder('taken.nc');
+  await chooseFiles([['taken.nc', 'new']]);
+  await message.getByRole('button', { name: 'Replace' }).click();
+  await expect(message).toContainText('Could not be uploaded:');
+  await expect(message).toContainText('taken.nc (A folder of that name already exists)');
+  await message.getByRole('button', { name: 'OK' }).click();
+  await expect(message).toHaveCount(0);
 });

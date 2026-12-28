@@ -1,5 +1,11 @@
 /* eslint-env jest */
-import { getNodeId, getNodePath, loadTreeNodes, toTreeNode } from '../watch-directory-nodes';
+import {
+  getNodeId,
+  getNodePath,
+  getTargetFolder,
+  loadTreeNodes,
+  toTreeNode
+} from '../watch-directory-nodes';
 
 const file = (name) => ({ name, type: 'f', size: 1 });
 const folder = (name) => ({ name, type: 'd', size: 4096 });
@@ -30,6 +36,15 @@ describe('toTreeNode', () => {
   test('keeps the path of the node', () => {
     expect(getNodePath(toTreeNode('job [v2]', file(' op "1".nc')))).toBe('job [v2]/ op "1".nc');
     expect(getNodePath(toTreeNode('', file('op1.nc')))).toBe('op1.nc');
+  });
+});
+
+describe('getTargetFolder', () => {
+  test('is the selected folder, or the folder of the selected file', () => {
+    expect(getTargetFolder(null)).toBe('');
+    expect(getTargetFolder(toTreeNode('job', folder('s1')))).toBe('job/s1');
+    expect(getTargetFolder(toTreeNode('job/s1', file('op1.nc')))).toBe('job/s1');
+    expect(getTargetFolder(toTreeNode('', file('top.nc')))).toBe('');
   });
 });
 

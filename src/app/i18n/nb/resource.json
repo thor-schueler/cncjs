@@ -696,5 +696,13 @@
   "Show command input": "Vis kommandofeltet",
   "Heightmap opacity": "Høydekartets opasitet",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Reduser opasiteten for å se verktøybanen tydeligere. Etikettene for Z-avvikene forblir synlige.",
-  "Heightmap opacity: {{opacity}}%": "Høydekartets opasitet: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Høydekartets opasitet: {{opacity}} %",
+  "Upload": "Last opp",
+  "Target folder:": "Målmappe:",
+  "Top level": "Øverste nivå",
+  "Use top level": "Bruk øverste nivå",
+  "Already in {{folder}}:": "Finnes allerede i {{folder}}:",
+  "Keep existing": "Behold eksisterende",
+  "Replace": "Erstatt",
+  "Could not be uploaded:": "Kunne ikke lastes opp:"
 }
