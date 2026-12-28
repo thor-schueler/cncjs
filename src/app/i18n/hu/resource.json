@@ -704,5 +704,12 @@
   "Already in {{folder}}:": "Már létezik itt: {{folder}}:",
   "Keep existing": "Meglévő megtartása",
   "Replace": "Csere",
-  "Could not be uploaded:": "Nem sikerült feltölteni:"
+  "Could not be uploaded:": "Nem sikerült feltölteni:",
+  "New folder": "Új mappa",
+  "Rename": "Átnevezés",
+  "Create": "Létrehozás",
+  "New folder in {{folder}}:": "Új mappa itt: {{folder}}:",
+  "Rename {{name}} to:": "{{name}} új neve:",
+  "A name cannot contain a slash or backslash.": "A név nem tartalmazhat perjelet vagy fordított perjelet.",
+  "The server did not answer.": "A kiszolgáló nem válaszolt."
 }

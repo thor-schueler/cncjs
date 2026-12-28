@@ -706,5 +706,12 @@
   "Already in {{folder}}:": "Уже є в {{folder}}:",
   "Keep existing": "Залишити наявні",
   "Replace": "Замінити",
-  "Could not be uploaded:": "Не вдалося завантажити:"
+  "Could not be uploaded:": "Не вдалося завантажити:",
+  "New folder": "Нова папка",
+  "Rename": "Перейменувати",
+  "Create": "Створити",
+  "New folder in {{folder}}:": "Нова папка в {{folder}}:",
+  "Rename {{name}} to:": "Перейменувати {{name}} на:",
+  "A name cannot contain a slash or backslash.": "Назва не може містити скісну або зворотну скісну риску.",
+  "The server did not answer.": "Сервер не відповів."
 }

@@ -199,3 +199,107 @@ test('the watch directory uploads into the selected folder and asks before repla
   await message.getByRole('button', { name: 'OK' }).click();
   await expect(message).toHaveCount(0);
 });
+
+test('the watch directory creates and renames folders and files', async ({ cnc }) => {
+  const { page } = cnc;
+  const watch = await createWatchApi(page);
+  await watch.write('job/s1/op1.nc', 'one');
+  await watch.write('job/s1/op2.nc', 'two');
+  for (let index = 0; index < 30; ++index) {
+    await watch.createFolder(`folder ${index + 10}`);
+  }
+  await openDialog(page, cnc.port);
+
+  const dialog = page.locator('table').filter({ hasText: 'Date modified' }).locator('xpath=../..');
+  const button = name => dialog.getByRole('button', { name, exact: true });
+  const form = dialog.locator('form');
+  const field = form.getByRole('textbox');
+  const message = form.getByRole('alert');
+  const target = dialog.locator('strong').first();
+
+  // Without a selection, a new folder goes to the top level. It is selected and scrolled into view.
+  await expect(button('Rename')).toBeDisabled();
+  await button('New folder').click();
+  await expect(field).toBeFocused();
+  await expect(form).toContainText('New folder in Top level:');
+  await expect(button('Create')).toBeDisabled();
+  await field.fill('zz a&b "1"');
+  await field.press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect(target).toHaveText('zz a&b "1"');
+  await expect(rowOf(page, 'zz a&b "1"')).toBeInViewport();
+  await button('Use top level').click();
+
+  // Into a closed folder, which is opened to show the new one
+  await page.locator('tr[data-id]').first().evaluate(row => {
+    row.closest('table').parentElement.scrollTop = 0;
+  });
+  await expect.poll(async () => (await namesIn(page)).includes('job')).toBe(true);
+  await rowOf(page, 'job').scrollIntoViewIfNeeded();
+  await clickName(page, 'job');
+  await clickName(page, 'job');
+  await expect(rowOf(page, 's1')).toHaveCount(0);
+  await button('New folder').click();
+  await expect(form).toContainText('New folder in job:');
+
+  // Names that cannot be used
+  await field.fill('a/b');
+  await expect(message).toContainText('slash');
+  await expect(button('Create')).toBeDisabled();
+  await field.fill('..');
+  await expect(button('Create')).toBeDisabled();
+  await field.fill('s1');
+  await button('Create').click();
+  await expect(message).toHaveText('A file or folder of that name already exists');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('s1');
+
+  // What is being typed survives a change made by another client
+  await field.fill('s2');
+  await watch.write('job/other.nc');
+  await page.waitForTimeout(1000);
+  await expect(field).toHaveValue('s2');
+  await expect(field).toBeFocused();
+  await button('Create').click();
+  await expect(target).toHaveText('job/s2');
+  await expect(rowOf(page, 'other.nc')).toBeVisible();
+
+  // Renaming a folder keeps the folders in it open. Its whole name is selected in the field.
+  await clickName(page, 's1');
+  await expect(rowOf(page, 'op1.nc')).toBeVisible();
+  await rowOf(page, 'job').locator('td').first().click();
+  await rowOf(page, 'job').locator('td').first().click();
+  await expect(rowOf(page, 'op1.nc')).toBeVisible();
+  await button('Rename').click();
+  await page.keyboard.type('Größe');
+  await expect(field).toHaveValue('Größe');
+  await page.keyboard.press('Enter');
+  await expect(target).toHaveText('Größe');
+  await expect(rowOf(page, 'op1.nc')).toBeVisible();
+  await expect(rowOf(page, 'job')).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(await isSelected(page, 'Größe')).toBe(true);
+  await expect(rowOf(page, 'op1.nc')).toBeVisible();
+
+  // Of a file name, the extension is not selected. Other files are not replaced.
+  await clickName(page, 'op1.nc');
+  await button('Rename').click();
+  await page.keyboard.type('op2');
+  await button('Rename').last().click();
+  await expect(message).toHaveText('A file or folder of that name already exists');
+  await page.keyboard.press('Escape');
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText('Watch Directory', { exact: true }).last()).toBeVisible();
+  await button('Rename').click();
+  await page.keyboard.type('face');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => rowOf(page, 'face.nc').count()).toBe(1);
+  await expect.poll(() => isSelected(page, 'face.nc')).toBe(true);
+  expect(await watch.read('Größe/s1/face.nc')).toBe('one');
+  expect(await watch.read('Größe/s1/op2.nc')).toBe('two');
+  expect(await watch.read('Größe/s1/op1.nc')).toBe(null);
+
+  // The renamed file can be loaded from its new place
+  await page.getByRole('button', { name: 'Load G-code', exact: true }).click();
+  await expect(page.getByText('Größe/s1/face.nc').first()).toBeAttached();
+});

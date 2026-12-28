@@ -1,7 +1,9 @@
 /* eslint-env jest */
 import {
+  getMovedPath,
   getNodeId,
   getNodePath,
+  getParentFolders,
   getTargetFolder,
   loadTreeNodes,
   toTreeNode
@@ -96,5 +98,25 @@ describe('loadTreeNodes', () => {
 
   test('rejects when the watch directory itself cannot be listed', async () => {
     await expect(loadTreeNodes('missing', open(), listFolder)).rejects.toThrow('Folder not found');
+  });
+});
+
+describe('getParentFolders', () => {
+  test('gives the folders above a path, outermost first', () => {
+    expect(getParentFolders('a/b/op1.nc')).toEqual(['a', 'a/b']);
+    expect(getParentFolders('op1.nc')).toEqual([]);
+  });
+});
+
+describe('getMovedPath', () => {
+  test('changes the path itself and everything in it', () => {
+    expect(getMovedPath('a/b', 'a/b', 'a/c')).toBe('a/c');
+    expect(getMovedPath('a/b/s1/op1.nc', 'a/b', 'c')).toBe('c/s1/op1.nc');
+  });
+
+  test('leaves other paths alone, also those that start the same', () => {
+    expect(getMovedPath('a/b2/op1.nc', 'a/b', 'a/c')).toBe('a/b2/op1.nc');
+    expect(getMovedPath('a', 'a/b', 'a/c')).toBe('a');
+    expect(getMovedPath('', 'a', 'b')).toBe('');
   });
 });

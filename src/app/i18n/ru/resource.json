@@ -706,5 +706,12 @@
   "Already in {{folder}}:": "Уже есть в {{folder}}:",
   "Keep existing": "Оставить существующие",
   "Replace": "Заменить",
-  "Could not be uploaded:": "Не удалось загрузить:"
+  "Could not be uploaded:": "Не удалось загрузить:",
+  "New folder": "Новая папка",
+  "Rename": "Переименовать",
+  "Create": "Создать",
+  "New folder in {{folder}}:": "Новая папка в {{folder}}:",
+  "Rename {{name}} to:": "Переименовать {{name}} в:",
+  "A name cannot contain a slash or backslash.": "Имя не может содержать косую или обратную косую черту.",
+  "The server did not answer.": "Сервер не ответил."
 }

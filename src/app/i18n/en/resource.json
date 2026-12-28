@@ -704,5 +704,12 @@
   "Already in {{folder}}:": "Already in {{folder}}:",
   "Keep existing": "Keep existing",
   "Replace": "Replace",
-  "Could not be uploaded:": "Could not be uploaded:"
+  "Could not be uploaded:": "Could not be uploaded:",
+  "New folder": "New folder",
+  "Rename": "Rename",
+  "Create": "Create",
+  "New folder in {{folder}}:": "New folder in {{folder}}:",
+  "Rename {{name}} to:": "Rename {{name}} to:",
+  "A name cannot contain a slash or backslash.": "A name cannot contain a slash or backslash.",
+  "The server did not answer.": "The server did not answer."
 }

@@ -13,9 +13,12 @@ import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
 import renderer from './renderer';
 import styles from './renderer.styl';
+import WatchDirectoryNameForm from './WatchDirectoryNameForm';
 import {
+  getMovedPath,
   getNodeId,
   getNodePath,
+  getParentFolders,
   getTargetFolder,
   loadTreeNodes,
   toTreeNode
@@ -48,6 +51,9 @@ class WatchDirectory extends PureComponent {
       existing: null,
       // Files that could not be uploaded: [{ file, message }]
       failed: [],
+      // The file or folder that is being named: { type, folder, name, saving, error }. `name` is the
+      // current name of what is renamed, and empty for a new folder.
+      naming: null,
       refreshing: false
     };
 
@@ -111,8 +117,13 @@ class WatchDirectory extends PureComponent {
     /**
      * @brief Loads the tree again. Folders stay open, and the selection and the scroll position are
      *   kept as far as they still exist.
+     * @param options.foldersToOpen - paths of folders to open in addition
+     * @param options.pathToSelect - path of a file or folder to select and scroll to
+     * @return a promise of whether the tree is up to date; it is not if another refresh took over
      */
-    refresh = async () => {
+    refresh = async ({ foldersToOpen = [], pathToSelect = null } = {}) => {
+      const nodeIdsToOpen = foldersToOpen.map(getNodeId);
+      const getNodeIdsToLoad = () => new Set([...this.getOpenNodeIds(), ...nodeIdsToOpen]);
       const currentRefresh = ++this.latestRefresh;
       this.setState({ refreshing: true });
 
@@ -121,30 +132,34 @@ class WatchDirectory extends PureComponent {
         let nodes;
         // Load again if a folder was opened or closed meanwhile, so that this is not undone.
         do {
-          openNodeIds = this.getOpenNodeIds();
+          openNodeIds = getNodeIdsToLoad();
           // eslint-disable-next-line no-await-in-loop
           nodes = await loadTreeNodes('', openNodeIds, this.listFolder);
           if (currentRefresh !== this.latestRefresh) {
-            return;
+            return false;
           }
-        } while (!isEqual(openNodeIds, this.getOpenNodeIds()));
+        } while (!isEqual(openNodeIds, getNodeIdsToLoad()));
 
-        this.replaceNodes(nodes, openNodeIds);
+        this.replaceNodes(nodes, openNodeIds, pathToSelect);
       } catch (err) {
         log.error('Failed to list the watch directory:', err);
       }
 
-      if (currentRefresh === this.latestRefresh) {
-        this.setState({ refreshing: false });
+      if (currentRefresh !== this.latestRefresh) {
+        return false;
       }
+      this.setState({ refreshing: false });
+      return true;
     };
 
     /**
      * @brief Replaces the contents of the tree.
      * @param nodes - the new tree nodes
      * @param openNodeIds - Set of the node ids of the folders to keep open
+     * @param pathToSelect - path of the file or folder to select and scroll to, or null to keep the
+     *   selection and the scroll position
      */
-    replaceNodes(nodes, openNodeIds) {
+    replaceNodes(nodes, openNodeIds, pathToSelect) {
       const tree = this.treeNode.tree;
       const selectedNode = tree.getSelectedNode();
       const scrollTop = tree.scrollTop();
@@ -155,13 +170,33 @@ class WatchDirectory extends PureComponent {
         .filter(node => openNodeIds.has(node.id) && !node.state.open)
         .forEach(node => tree.openNode(node));
 
-      const nodeToSelect = selectedNode && tree.getNodeById(selectedNode.id);
+      const newNode = pathToSelect && tree.getNodeById(getNodeId(pathToSelect));
+      const nodeToSelect = newNode || (selectedNode && tree.getNodeById(selectedNode.id));
       if (nodeToSelect) {
         tree.selectNode(nodeToSelect, { autoScroll: false, silent: true });
       }
       tree.scrollTop(scrollTop);
+      if (newNode && !this.isInView(newNode)) {
+        tree.scrollToNode(newNode);
+      }
       this.props.actions.updateModalParams({ selectedNode: tree.getSelectedNode() });
       this.fitHeaderColumns();
+    }
+
+    /**
+     * @brief Tells whether the row of a tree node is completely visible.
+     * @param node - the tree node
+     * @return false also if the row does not exist, because the tree leaves out rows far away
+     */
+    isInView(node) {
+      const { contentElement, scrollElement } = this.treeNode.tree;
+      const row = contentElement.querySelector(`[data-id="${node.id}"]`);
+      if (!row) {
+        return false;
+      }
+      const rowRect = row.getBoundingClientRect();
+      const viewRect = scrollElement.getBoundingClientRect();
+      return rowRect.top >= viewRect.top && rowRect.bottom <= viewRect.bottom;
     }
 
     /**
@@ -261,8 +296,95 @@ class WatchDirectory extends PureComponent {
       this.treeNode.tree.selectNode(null);
     };
 
+    handleClickNewFolder = () => {
+      this.setState({
+        naming: { type: 'd', folder: this.getTargetFolder(), name: '', saving: false, error: '' }
+      });
+    };
+
+    handleClickRename = () => {
+      const { name, props } = this.treeNode.tree.getSelectedNode();
+      this.setState({
+        naming: { type: props.type, folder: props.path, name, saving: false, error: '' }
+      });
+    };
+
+    getNamingLabel() {
+      const { folder, name } = this.state.naming;
+      const interpolation = { escapeValue: false };
+      return name
+        ? i18n._('Rename {{name}} to:', { name, interpolation })
+        : i18n._('New folder in {{folder}}:', { folder: folder || i18n._('Top level'), interpolation });
+    }
+
+    handleCancelNaming = () => {
+      this.setState({ naming: null });
+    };
+
     /**
-     * @brief Gives the folder that uploads go to: the selected folder, or that of the selected file.
+     * @brief Creates or renames what is being named, and then shows and selects it.
+     * @param newName - the name that was entered
+     */
+    handleSubmitName = async (newName) => {
+      const { naming } = this.state;
+      const { type, folder, name } = naming;
+      if (newName === name) {
+        this.setState({ naming: null });
+        return;
+      }
+      this.setState({ naming: { ...naming, saving: true, error: '' } });
+
+      const oldPath = name && path.join(folder, name);
+      const newPath = path.join(folder, newName);
+      // Taken now, because the folders are no longer in the tree if it is loaded again meanwhile
+      const openFolders = this.treeNode.tree.nodes.filter(node => node.state.open).map(getNodePath);
+
+      try {
+        if (!name) {
+          await api.watch.createFolder({ folder: newPath });
+        } else if (type === 'd') {
+          await api.watch.renameFolder({ folder: oldPath, to: newPath });
+        } else {
+          await api.watch.renameFile({ file: oldPath, to: newPath });
+        }
+      } catch (res) {
+        const { body } = { ...res };
+        const error = (body && body.msg) || i18n._('The server did not answer.');
+        log.error(`Failed to save ${JSON.stringify(newPath)} in the watch directory: ${error}`);
+        if (this.isOpen()) {
+          this.setState({ naming: { ...naming, saving: false, error } });
+        }
+        return;
+      }
+
+      if (!this.isOpen()) {
+        return;
+      }
+      const getNewPath = (filePath) => (name ? getMovedPath(filePath, oldPath, newPath) : filePath);
+      this.setState(({ existing }) => ({
+        naming: null,
+        existing: existing && { ...existing, folder: getNewPath(existing.folder) }
+      }));
+
+      const foldersToOpen = [...openFolders.map(getNewPath), ...getParentFolders(newPath)];
+      let isUpToDate = false;
+      // The server announces the change too, and the refresh for that may take over
+      while (!isUpToDate && this.isOpen()) {
+        // eslint-disable-next-line no-await-in-loop
+        isUpToDate = await this.refresh({ foldersToOpen, pathToSelect: newPath });
+      }
+    };
+
+    /**
+     * @brief Tells whether the dialog is still open. It may be closed while a request is under way.
+     * @return true or false
+     */
+    isOpen() {
+      return Boolean(this.treeNode && this.treeNode.tree);
+    }
+
+    /**
+     * @brief Gives the folder that uploads and new folders go to: the selected folder, or that of the selected file.
      * @return the path relative to the watch directory; empty for the watch directory itself
      */
     getTargetFolder() {
@@ -295,8 +417,7 @@ class WatchDirectory extends PureComponent {
         log.error(`Failed to upload ${JSON.stringify(file.name)} to the watch directory: ${message}`);
       });
 
-      const tree = this.treeNode && this.treeNode.tree;
-      if (!tree) { // The dialog was closed meanwhile
+      if (!this.isOpen()) {
         return;
       }
       this.setState({
@@ -306,6 +427,7 @@ class WatchDirectory extends PureComponent {
         failed
       });
       // Show what was uploaded into a closed folder
+      const tree = this.treeNode.tree;
       const folderNode = tree.getNodeById(getNodeId(folder));
       if (folderNode && !folderNode.state.open) {
         tree.openNode(folderNode);
@@ -389,7 +511,7 @@ class WatchDirectory extends PureComponent {
     render() {
       const { state, actions } = this.props;
       const { selectedNode = null } = state.modal.params;
-      const { dragging, uploading, uploadProgress, existing, failed, refreshing } = this.state;
+      const { dragging, uploading, uploadProgress, existing, failed, naming, refreshing } = this.state;
       const targetFolder = getTargetFolder(selectedNode);
       const canUpload = selectedNode && selectedNode.props.type === 'f';
 
@@ -413,11 +535,29 @@ class WatchDirectory extends PureComponent {
                 type="button"
                 className="btn btn-default"
                 onClick={this.handleClickUpload}
-                disabled={uploading}
+                disabled={uploading || Boolean(naming)}
               >
                 <i aria-hidden="true" className="fa fa-upload" />
                 <Space width="4" />
                 {i18n._('Upload')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-default"
+                onClick={this.handleClickNewFolder}
+                disabled={uploading || Boolean(naming)}
+              >
+                <i aria-hidden="true" className="fa fa-folder-o" />
+                <Space width="4" />
+                {i18n._('New folder')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-default"
+                onClick={this.handleClickRename}
+                disabled={!selectedNode || uploading || Boolean(naming)}
+              >
+                {i18n._('Rename')}
               </button>
               {uploading && (
                 <i aria-hidden="true" className="fa fa-circle-o-notch fa-spin" style={{ marginLeft: 8 }} />
@@ -428,25 +568,39 @@ class WatchDirectory extends PureComponent {
                 style={{ marginLeft: 'auto' }}
                 title={i18n._('Refresh')}
                 aria-label={i18n._('Refresh')}
-                onClick={this.refresh}
+                onClick={() => this.refresh()}
               >
                 <i aria-hidden="true" className={classNames('fa fa-refresh', { 'fa-spin': refreshing })} />
               </button>
             </div>
-            <div className={watchDirectoryStyles.target}>
-              {i18n._('Target folder:')}
-              <Space width="4" />
-              <strong title={targetFolder}>{targetFolder || i18n._('Top level')}</strong>
-              {targetFolder && (
-                <button
-                  type="button"
-                  className="btn btn-link"
-                  onClick={this.handleClickUseTopLevel}
-                >
-                  {i18n._('Use top level')}
-                </button>
-              )}
-            </div>
+            {!naming && (
+              <div className={watchDirectoryStyles.target}>
+                {i18n._('Target folder:')}
+                <Space width="4" />
+                <strong title={targetFolder}>{targetFolder || i18n._('Top level')}</strong>
+                {targetFolder && (
+                  <button
+                    type="button"
+                    className="btn btn-link"
+                    onClick={this.handleClickUseTopLevel}
+                  >
+                    {i18n._('Use top level')}
+                  </button>
+                )}
+              </div>
+            )}
+            {naming && (
+              <WatchDirectoryNameForm
+                label={this.getNamingLabel()}
+                initialName={naming.name}
+                selectionLength={naming.type === 'd' ? naming.name.length : path.parse(naming.name).name.length}
+                submitLabel={naming.name ? i18n._('Rename') : i18n._('Create')}
+                saving={naming.saving}
+                error={naming.error}
+                onSubmit={this.handleSubmitName}
+                onCancel={this.handleCancelNaming}
+              />
+            )}
             <div
               ref={(node) => {
                 this.dropzoneNode = node;

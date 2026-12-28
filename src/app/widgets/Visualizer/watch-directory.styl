@@ -4,6 +4,10 @@
     display: flex;
     align-items: center;
     margin-bottom: 10px;
+
+    button + button {
+        margin-left: 6px;
+    }
 }
 
 .dropzone {
@@ -98,5 +102,36 @@
 .message-error {
     border-color: var(--color-danger-border);
     background: var(--color-danger-bg);
+    color: var(--color-error-text);
+}
+
+.name-form {
+    margin-bottom: 6px;
+}
+
+.name-form-fields {
+    display: flex;
+    align-items: center;
+
+    input {
+        flex: 1;
+        min-width: 120px;
+    }
+
+    button {
+        flex: none;
+        margin-left: 8px;
+    }
+}
+
+.name-form-label {
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.name-form-error {
+    margin-top: 4px;
     color: var(--color-error-text);
 }

@@ -705,5 +705,12 @@
   "Already in {{folder}}:": "Já existe em {{folder}}:",
   "Keep existing": "Manter existentes",
   "Replace": "Substituir",
-  "Could not be uploaded:": "Não foi possível enviar:"
+  "Could not be uploaded:": "Não foi possível enviar:",
+  "New folder": "Nova pasta",
+  "Rename": "Mudar o nome",
+  "Create": "Criar",
+  "New folder in {{folder}}:": "Nova pasta em {{folder}}:",
+  "Rename {{name}} to:": "Mudar o nome de {{name}} para:",
+  "A name cannot contain a slash or backslash.": "Um nome não pode conter barra nem barra invertida.",
+  "The server did not answer.": "O servidor não respondeu."
 }

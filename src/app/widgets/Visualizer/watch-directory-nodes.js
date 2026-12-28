@@ -29,6 +29,28 @@ export const getTargetFolder = (node) => {
 };
 
 /**
+ * @brief Gives the folders that a file or folder is in.
+ * @param filePath - path relative to the watch directory
+ * @return the paths of these folders, outermost first, without the watch directory itself
+ */
+export const getParentFolders = (filePath) => {
+  const names = filePath.split('/').slice(0, -1);
+  return names.map((name, index) => names.slice(0, index + 1).join('/'));
+};
+
+/**
+ * @brief Gives the path that a file or folder has after a folder or the file itself was moved.
+ * @param filePath - path relative to the watch directory
+ * @param from - the path of what was moved
+ * @param to - its new path
+ * @return the new path; the same path if it is not affected
+ */
+export const getMovedPath = (filePath, from, to) => {
+  const isAffected = filePath === from || filePath.startsWith(`${from}/`);
+  return isAffected ? to + filePath.slice(from.length) : filePath;
+};
+
+/**
  * @brief Converts an entry of a folder listing to a tree node.
  * @param folder - path of the folder relative to the watch directory
  * @param entry - the entry as listed by the server: name, type, size and times

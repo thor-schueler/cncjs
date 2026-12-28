@@ -704,5 +704,12 @@
   "Already in {{folder}}:": "Finnes allerede i {{folder}}:",
   "Keep existing": "Behold eksisterende",
   "Replace": "Erstatt",
-  "Could not be uploaded:": "Kunne ikke lastes opp:"
+  "Could not be uploaded:": "Kunne ikke lastes opp:",
+  "New folder": "Ny mappe",
+  "Rename": "Gi nytt navn",
+  "Create": "Opprett",
+  "New folder in {{folder}}:": "Ny mappe i {{folder}}:",
+  "Rename {{name}} to:": "Gi {{name}} nytt navn:",
+  "A name cannot contain a slash or backslash.": "Et navn kan ikke inneholde skråstrek eller omvendt skråstrek.",
+  "The server did not answer.": "Serveren svarte ikke."
 }

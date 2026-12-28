@@ -703,5 +703,12 @@
   "Already in {{folder}}:": "{{folder}} 中已存在:",
   "Keep existing": "保留現有檔案",
   "Replace": "取代",
-  "Could not be uploaded:": "無法上傳:"
+  "Could not be uploaded:": "無法上傳:",
+  "New folder": "新增資料夾",
+  "Rename": "重新命名",
+  "Create": "建立",
+  "New folder in {{folder}}:": "在 {{folder}} 中新增資料夾:",
+  "Rename {{name}} to:": "將 {{name}} 重新命名為:",
+  "A name cannot contain a slash or backslash.": "名稱不能包含斜線或反斜線。",
+  "The server did not answer.": "伺服器沒有回應。"
 }

@@ -289,6 +289,70 @@ watch.uploadFile = (options) => new Promise((resolve, reject) => {
   });
 });
 
+/**
+ * @brief Renames a file of the watch directory, or moves it to another folder of it. A name that is
+ *   taken is refused with 409.
+ * @param options.file - path relative to the watch directory
+ * @param options.to - the new path, relative to the watch directory
+ * @return a promise of the response; it rejects with the response, or undefined if there is none
+ */
+watch.renameFile = (options) => new Promise((resolve, reject) => {
+  const { file, to } = { ...options };
+
+  authrequest
+    .post('/api/watch/file/rename')
+    .send({ file, to })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+/**
+ * @brief Creates a folder in the watch directory. A name that is taken is refused with 409.
+ * @param options.folder - path relative to the watch directory
+ * @return a promise of the response; it rejects with the response, or undefined if there is none
+ */
+watch.createFolder = (options) => new Promise((resolve, reject) => {
+  const { folder } = { ...options };
+
+  authrequest
+    .put('/api/watch/folder')
+    .send({ folder })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+/**
+ * @brief Renames a folder of the watch directory, or moves it to another folder of it. A name that
+ *   is taken is refused with 409.
+ * @param options.folder - path relative to the watch directory
+ * @param options.to - the new path, relative to the watch directory
+ * @return a promise of the response; it rejects with the response, or undefined if there is none
+ */
+watch.renameFolder = (options) => new Promise((resolve, reject) => {
+  const { folder, to } = { ...options };
+
+  authrequest
+    .post('/api/watch/folder/rename')
+    .send({ folder, to })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
 //
 // Users
 //
