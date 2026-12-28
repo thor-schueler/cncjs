@@ -47,28 +47,38 @@
     margin-bottom: 8px;
 }
 
-.target {
-    display: flex;
-    align-items: center;
-    min-height: 24px;
-    margin-bottom: 6px;
-    white-space: nowrap;
+// The breadcrumb and the list below it
+.panel {
+    border: 1px solid var(--color-border-strong);
+    border-radius: 4px;
+    overflow: hidden;
+
+    thead th {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--color-border-subtle);
+    }
 }
 
 .breadcrumb {
     display: flex;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
+    height: 36px;
+    border-bottom: 1px solid var(--color-border-strong);
+    background: var(--color-surface-active);
+    white-space: nowrap;
 
     button {
         border: 0;
         background: none;
         color: var(--color-link);
 
-        &:hover:not(:disabled),
-        &:focus:not(:disabled) {
-            text-decoration: underline;
+        &:hover:not(:disabled) {
+            background: var(--color-hover-overlay-strong);
+        }
+
+        &:focus {
+            outline: 2px solid var(--color-link);
+            outline-offset: -2px;
         }
 
         &:disabled {
@@ -78,33 +88,60 @@
     }
 }
 
-.breadcrumb-top,
-.breadcrumb-folder {
-    padding: 0 2px;
+.breadcrumb-top-level,
+.breadcrumb-level {
+    display: flex;
+    align-items: center;
 }
 
-.breadcrumb-top,
-.breadcrumb-separator {
+.breadcrumb-top-level {
     flex: none;
-}
-
-.breadcrumb-separator {
-    margin: 0 2px;
-    opacity: .6;
 }
 
 // If the path is too long, the names in the middle are shortened, and the last one only if it is
 // very long itself
-.breadcrumb-folder {
+.breadcrumb-level {
     flex: 0 1 auto;
-    min-width: 28px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 48px;
 
     &:last-child {
         flex: none;
         max-width: 60%;
+        font-weight: bold;
     }
+}
+
+.breadcrumb-top,
+.breadcrumb-folder {
+    height: 100%;
+    min-width: 40px;
+    padding: 0 10px;
+    line-height: 35px;
+}
+
+.breadcrumb-top {
+    display: flex;
+    align-items: center;
+    padding-left: 5px; // Lines up the icon with the arrows in the list
+
+    :global(.fa) {
+        font-size: 17px;
+        line-height: 1;
+    }
+}
+
+.breadcrumb-top-name {
+    margin-left: 6px;
+
+    .without-top-name & {
+        display: none;
+    }
+}
+
+.breadcrumb-folder {
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
 }
 
 .message {

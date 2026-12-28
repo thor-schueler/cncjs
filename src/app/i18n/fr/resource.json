@@ -700,7 +700,6 @@
   "Heightmap opacity: {{opacity}}%": "Opacité de la carte de hauteur : {{opacity}} %",
   "Upload": "Charger",
   "Target folder:": "Dossier de destination :",
-  "Top level": "Niveau supérieur",
   "Already in {{folder}}:": "Déjà présent dans {{folder}} :",
   "Keep existing": "Conserver l'existant",
   "Replace": "Remplacer",

@@ -672,6 +672,7 @@ class WatchDirectory extends PureComponent {
       const targetFolder = getTargetFolder(selectedNode);
       const canUpload = selectedNode && selectedNode.props.type === 'f';
       const isNamingFile = Boolean(naming) && naming.type !== 'd';
+      const targetFolderHint = `${i18n._('Target folder:')} ${targetFolder || i18n._('Watch Directory')}`;
       const initialName = naming ? (naming.name || i18n._('New folder')) : '';
 
       return (
@@ -693,6 +694,7 @@ class WatchDirectory extends PureComponent {
               <button
                 type="button"
                 className="btn btn-default"
+                title={targetFolderHint}
                 onClick={this.handleClickUpload}
                 disabled={uploading || Boolean(naming)}
               >
@@ -703,6 +705,7 @@ class WatchDirectory extends PureComponent {
               <button
                 type="button"
                 className="btn btn-default"
+                title={targetFolderHint}
                 onClick={this.handleClickNewFolder}
                 disabled={uploading || Boolean(naming)}
               >
@@ -732,184 +735,182 @@ class WatchDirectory extends PureComponent {
                 <i aria-hidden="true" className={classNames('fa fa-refresh', { 'fa-spin': refreshing })} />
               </button>
             </div>
-            <div className={watchDirectoryStyles.target}>
-              {i18n._('Target folder:')}
-              <Space width="4" />
+            <div className={watchDirectoryStyles.panel}>
               <WatchDirectoryBreadcrumb
                 folder={targetFolder}
                 isSelected={!selectedNode || selectedNode.props.type === 'd'}
                 disabled={Boolean(naming)}
                 onSelectFolder={this.handleSelectFolder}
               />
-            </div>
-            <div
-              ref={(node) => {
-                this.dropzoneNode = node;
-              }}
-              className={classNames(watchDirectoryStyles.dropzone, {
-                [watchDirectoryStyles.dropzoneOver]: dragging
-              })}
-            >
-              <table
-                ref={node => {
-                  this.tableNode = node;
+              <div
+                ref={(node) => {
+                  this.dropzoneNode = node;
                 }}
-                style={{
-                  width: '100%'
-                }}
+                className={classNames(watchDirectoryStyles.dropzone, {
+                  [watchDirectoryStyles.dropzoneOver]: dragging
+                })}
               >
-                <thead>
-                  <tr>
-                    <th style={{ paddingLeft: 20 }}>{i18n._('Name')}</th>
-                    <th>{i18n._('Date modified')}</th>
-                    <th>{i18n._('Type')}</th>
-                    <th>{i18n._('Size')}</th>
-                  </tr>
-                </thead>
-              </table>
-              <div className={watchDirectoryStyles.tree}>
-                <InfiniteTree
-                  style={{ height: 240 }}
+                <table
                   ref={node => {
-                    if (!this.treeNode) {
-                      this.treeNode = node;
-                      this.addColumnGroup();
-                    }
+                    this.tableNode = node;
                   }}
-                  noDataClass={styles.noData}
-                  togglerClass={styles.treeToggler}
-                  autoOpen={true}
-                  layout="table"
-                  loadNodes={async (parentNode, done) => {
-                    const folder = getNodePath(parentNode);
-                    let nodes = [];
-                    let error = null;
-                    try {
-                      nodes = (await this.listFolder(folder)).map(entry => toTreeNode(folder, entry));
-                    } catch (err) {
-                      // The folder may have been removed meanwhile. The tree shows its loading
-                      // indicator until `done()` is called.
-                      log.error('Failed to list a folder of the watch directory:', err);
-                      error = err;
-                    }
-                    // A refresh may have replaced the node. The tree would mix up the old and the new one.
-                    const tree = this.treeNode && this.treeNode.tree;
-                    if (tree && tree.getNodeById(parentNode.id) === parentNode) {
-                      done(error, nodes);
-                    }
+                  style={{
+                    width: '100%'
                   }}
-                  rowRenderer={renderer}
-                  shouldSelectNode={(node) => {
-                    const tree = this.treeNode.tree;
-                    if (node && node.id === NEW_FOLDER_NODE_ID) {
-                      return false;
-                    }
-                    if (node && (node === tree.getSelectedNode())) {
-                      return false; // Prevent from deselecting the current node
-                    }
-                    return true;
-                  }}
-                  onClusterDidChange={this.positionNameForm}
-                  onContentDidUpdate={() => {
-                    this.fitHeaderColumns();
-                    this.positionNameForm();
-                  }}
-                  onKeyDown={(event) => {
-                    // Prevent the default scroll
-                    event.preventDefault();
-
-                    const tree = this.treeNode.tree;
-                    const node = tree.getSelectedNode();
-                    const nodeIndex = tree.getSelectedIndex();
-
-                    if (event.keyCode === 13) { // Enter
-                      if (!node) {
-                        return;
+                >
+                  <thead>
+                    <tr>
+                      <th style={{ paddingLeft: 20 }}>{i18n._('Name')}</th>
+                      <th>{i18n._('Date modified')}</th>
+                      <th>{i18n._('Type')}</th>
+                      <th>{i18n._('Size')}</th>
+                    </tr>
+                  </thead>
+                </table>
+                <div className={watchDirectoryStyles.tree}>
+                  <InfiniteTree
+                    style={{ height: 240 }}
+                    ref={node => {
+                      if (!this.treeNode) {
+                        this.treeNode = node;
+                        this.addColumnGroup();
                       }
-                      if (node.props.type === 'd') {
-                        this.toggleFolder(node);
-                        return;
+                    }}
+                    noDataClass={styles.noData}
+                    togglerClass={styles.treeToggler}
+                    autoOpen={true}
+                    layout="table"
+                    loadNodes={async (parentNode, done) => {
+                      const folder = getNodePath(parentNode);
+                      let nodes = [];
+                      let error = null;
+                      try {
+                        nodes = (await this.listFolder(folder)).map(entry => toTreeNode(folder, entry));
+                      } catch (err) {
+                        // The folder may have been removed meanwhile. The tree shows its loading
+                        // indicator until `done()` is called.
+                        log.error('Failed to list a folder of the watch directory:', err);
+                        error = err;
                       }
-                      actions.loadFile(getNodePath(node));
-                      actions.closeModal();
-                    } else if (event.keyCode === 37) { // Left
-                      tree.closeNode(node);
-                    } else if (event.keyCode === 38) { // Up
-                      const prevNode = tree.nodes[nodeIndex - 1] || node;
-                      tree.selectNode(prevNode);
-                    } else if (event.keyCode === 39) { // Right
-                      tree.openNode(node);
-                    } else if (event.keyCode === 40) { // Down
-                      const nextNode = tree.nodes[nodeIndex + 1] || node;
-                      tree.selectNode(nextNode);
-                    }
-                  }}
-                  onClick={this.handleClickTree}
-                  onSelectNode={(node) => {
-                    actions.updateModalParams({ selectedNode: node });
-                  }}
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
+                      // A refresh may have replaced the node. The tree would mix up the old and the new one.
+                      const tree = this.treeNode && this.treeNode.tree;
+                      if (tree && tree.getNodeById(parentNode.id) === parentNode) {
+                        done(error, nodes);
+                      }
+                    }}
+                    rowRenderer={renderer}
+                    shouldSelectNode={(node) => {
+                      const tree = this.treeNode.tree;
+                      if (node && node.id === NEW_FOLDER_NODE_ID) {
+                        return false;
+                      }
+                      if (node && (node === tree.getSelectedNode())) {
+                        return false; // Prevent from deselecting the current node
+                      }
+                      return true;
+                    }}
+                    onClusterDidChange={this.positionNameForm}
+                    onContentDidUpdate={() => {
+                      this.fitHeaderColumns();
+                      this.positionNameForm();
+                    }}
+                    onKeyDown={(event) => {
+                      // Prevent the default scroll
+                      event.preventDefault();
 
-                    // Call setTimeout(fn, 0) to make sure it returns the last selected node
-                    setTimeout(() => {
                       const tree = this.treeNode.tree;
                       const node = tree.getSelectedNode();
+                      const nodeIndex = tree.getSelectedIndex();
 
-                      // The first click has already opened or closed a folder
-                      if (node && node.props.type === 'f') {
+                      if (event.keyCode === 13) { // Enter
+                        if (!node) {
+                          return;
+                        }
+                        if (node.props.type === 'd') {
+                          this.toggleFolder(node);
+                          return;
+                        }
                         actions.loadFile(getNodePath(node));
                         actions.closeModal();
+                      } else if (event.keyCode === 37) { // Left
+                        tree.closeNode(node);
+                      } else if (event.keyCode === 38) { // Up
+                        const prevNode = tree.nodes[nodeIndex - 1] || node;
+                        tree.selectNode(prevNode);
+                      } else if (event.keyCode === 39) { // Right
+                        tree.openNode(node);
+                      } else if (event.keyCode === 40) { // Down
+                        const nextNode = tree.nodes[nodeIndex + 1] || node;
+                        tree.selectNode(nextNode);
                       }
-                    }, 0);
-                  }}
-                />
-                {naming && (
-                  <div className={watchDirectoryStyles.nameFormLayer}>
-                    <div
-                      ref={this.setNameFormEl}
-                      className={watchDirectoryStyles.nameFormPosition}
-                    >
-                      <WatchDirectoryNameForm
-                        initialName={initialName}
-                        selectionLength={isNamingFile ? path.parse(initialName).name.length : initialName.length}
-                        saving={naming.saving}
-                        invalid={Boolean(naming.error)}
-                        onChange={this.handleChangeName}
-                        onSubmit={this.handleSubmitName}
-                        onCancel={this.handleCancelNaming}
+                    }}
+                    onClick={this.handleClickTree}
+                    onSelectNode={(node) => {
+                      actions.updateModalParams({ selectedNode: node });
+                    }}
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+
+                      // Call setTimeout(fn, 0) to make sure it returns the last selected node
+                      setTimeout(() => {
+                        const tree = this.treeNode.tree;
+                        const node = tree.getSelectedNode();
+
+                        // The first click has already opened or closed a folder
+                        if (node && node.props.type === 'f') {
+                          actions.loadFile(getNodePath(node));
+                          actions.closeModal();
+                        }
+                      }, 0);
+                    }}
+                  />
+                  {naming && (
+                    <div className={watchDirectoryStyles.nameFormLayer}>
+                      <div
+                        ref={this.setNameFormEl}
+                        className={watchDirectoryStyles.nameFormPosition}
+                      >
+                        <WatchDirectoryNameForm
+                          initialName={initialName}
+                          selectionLength={isNamingFile ? path.parse(initialName).name.length : initialName.length}
+                          saving={naming.saving}
+                          invalid={Boolean(naming.error)}
+                          onChange={this.handleChangeName}
+                          onSubmit={this.handleSubmitName}
+                          onCancel={this.handleCancelNaming}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {dragging && (
+                  <div className={watchDirectoryStyles.dropzoneHint}>
+                    <i aria-hidden="true" className="fa fa-upload" />
+                    <Space width="8" />
+                    {i18n._('Drop files to upload')}
+                  </div>
+                )}
+                {uploading && (
+                  <div className={watchDirectoryStyles.dropzoneHint}>
+                    <div className={watchDirectoryStyles.progressLabel}>
+                      <i aria-hidden="true" className="fa fa-circle-o-notch fa-spin" />
+                      <Space width="8" />
+                      {i18n._('Uploading...')} {uploadProgress}%
+                    </div>
+                    <div className="progress" style={{ marginBottom: 0 }}>
+                      <div
+                        className="progress-bar"
+                        role="progressbar"
+                        aria-label={i18n._('Uploading...')}
+                        aria-valuenow={uploadProgress}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        style={{ width: uploadProgress + '%' }}
                       />
                     </div>
                   </div>
                 )}
               </div>
-              {dragging && (
-                <div className={watchDirectoryStyles.dropzoneHint}>
-                  <i aria-hidden="true" className="fa fa-upload" />
-                  <Space width="8" />
-                  {i18n._('Drop files to upload')}
-                </div>
-              )}
-              {uploading && (
-                <div className={watchDirectoryStyles.dropzoneHint}>
-                  <div className={watchDirectoryStyles.progressLabel}>
-                    <i aria-hidden="true" className="fa fa-circle-o-notch fa-spin" />
-                    <Space width="8" />
-                    {i18n._('Uploading...')} {uploadProgress}%
-                  </div>
-                  <div className="progress" style={{ marginBottom: 0 }}>
-                    <div
-                      className="progress-bar"
-                      role="progressbar"
-                      aria-label={i18n._('Uploading...')}
-                      aria-valuenow={uploadProgress}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      style={{ width: uploadProgress + '%' }}
-                    />
-                  </div>
-                </div>
-              )}
             </div>
             {naming && naming.error && (
               <div role="alert" className={classNames(watchDirectoryStyles.message, watchDirectoryStyles.messageError)}>
@@ -920,7 +921,7 @@ class WatchDirectory extends PureComponent {
               <div role="alert" className={classNames(watchDirectoryStyles.message, watchDirectoryStyles.messageWarning)}>
                 <div className={watchDirectoryStyles.messageText}>
                   {i18n._('Already in {{folder}}:', {
-                    folder: existing.folder || i18n._('Top level'),
+                    folder: existing.folder || i18n._('Watch Directory'),
                     interpolation: { escapeValue: false }
                   })}
                   {' '}

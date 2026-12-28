@@ -698,7 +698,6 @@
   "Heightmap opacity: {{opacity}}%": "高度圖不透明度：{{opacity}}%",
   "Upload": "上傳",
   "Target folder:": "目標資料夾:",
-  "Top level": "最上層",
   "Already in {{folder}}:": "{{folder}} 中已存在:",
   "Keep existing": "保留現有檔案",
   "Replace": "取代",

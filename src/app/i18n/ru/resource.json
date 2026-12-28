@@ -701,7 +701,6 @@
   "Heightmap opacity: {{opacity}}%": "Непрозрачность карты высот: {{opacity}} %",
   "Upload": "Загрузить",
   "Target folder:": "Папка назначения:",
-  "Top level": "Верхний уровень",
   "Already in {{folder}}:": "Уже есть в {{folder}}:",
   "Keep existing": "Оставить существующие",
   "Replace": "Заменить",
