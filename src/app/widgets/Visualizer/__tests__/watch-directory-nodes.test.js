@@ -1,5 +1,7 @@
 /* eslint-env jest */
 import {
+  NEW_FOLDER_NODE_ID,
+  addNewFolderNode,
   getMovedPath,
   getNodeId,
   getNodePath,
@@ -118,5 +120,32 @@ describe('getMovedPath', () => {
     expect(getMovedPath('a/b2/op1.nc', 'a/b', 'a/c')).toBe('a/b2/op1.nc');
     expect(getMovedPath('a', 'a/b', 'a/c')).toBe('a');
     expect(getMovedPath('', 'a', 'b')).toBe('');
+  });
+});
+
+describe('addNewFolderNode', () => {
+  const folderB = {
+    ...toTreeNode('a', folder('b')),
+    children: [toTreeNode('a/b', file('op1.nc'))]
+  };
+  const folderA = {
+    ...toTreeNode('', folder('a')),
+    children: [folderB, toTreeNode('a', folder('b2'))]
+  };
+  const nodes = [folderA, toTreeNode('', file('top.nc'))];
+  const names = (list) => list.map(({ name, children }) => (children ? [name, names(children)] : name));
+
+  test('adds the row as the first one of the folder', () => {
+    expect(names(addNewFolderNode(nodes, ''))).toEqual(['', ['a', [['b', ['op1.nc']], 'b2']], 'top.nc']);
+    expect(names(addNewFolderNode(nodes, 'a/b'))).toEqual([['a', [['b', ['', 'op1.nc']], 'b2']], 'top.nc']);
+    expect(names(addNewFolderNode(nodes, 'a/b2'))).toEqual([['a', [['b', ['op1.nc']], ['b2', ['']]]], 'top.nc']);
+  });
+
+  test('leaves the nodes alone if the folder is missing', () => {
+    expect(addNewFolderNode(nodes, 'a/c')).toEqual(nodes);
+  });
+
+  test('uses an id that no path can have', () => {
+    expect(getNodeId('/')).not.toBe(NEW_FOLDER_NODE_ID);
   });
 });

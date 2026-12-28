@@ -105,33 +105,48 @@
     color: var(--color-error-text);
 }
 
-.name-form {
-    margin-bottom: 6px;
+.tree {
+    position: relative;
 }
 
-.name-form-fields {
+// Covers the list, so that the name form is cut off where its row is. The form is not in the row
+// itself because the rows are redrawn on every change, which would discard what is being typed.
+.name-form-layer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    overflow: clip; // Unlike `hidden`, it cannot be scrolled by typing into the field
+    pointer-events: none;
+}
+
+.name-form-position {
+    position: absolute;
+    min-width: 200px;
+    pointer-events: auto;
+}
+
+.name-form {
     display: flex;
-    align-items: center;
+    height: 100%;
 
     input {
         flex: 1;
-        min-width: 120px;
+        min-width: 0;
+        height: 100%;
+        padding: 0 4px;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
     }
 
     button {
         flex: none;
-        margin-left: 8px;
+        height: 100%;
+        padding: 0 10px;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        line-height: 1;
     }
-}
-
-.name-form-label {
-    max-width: 50%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.name-form-error {
-    margin-top: 4px;
-    color: var(--color-error-text);
 }

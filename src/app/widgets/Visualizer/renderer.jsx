@@ -137,7 +137,8 @@ const renderer = (node, treeOptions) => {
     }
     return disabled;
   }(node));
-  const dateModified = moment(node.props.mtime).format('lll');
+  // A folder that is just being named has no date yet
+  const dateModified = node.props.mtime ? moment(node.props.mtime).format('lll') : '';
   const size = includes(['f', 'l'], node.props.type) ? formatBytes(node.props.size, 0) : '';
   const type = (function(node) {
     if (node.props.type === 'd') {
@@ -181,7 +182,7 @@ const renderer = (node, treeOptions) => {
             )}
           />
           <Space width="8" />
-          {node.name}
+          <span className={styles.treeName}>{node.name}</span>
           <TreeNodeLoader show={loading} />
         </div>
       </TreeNodeColumn>

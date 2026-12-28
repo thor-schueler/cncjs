@@ -706,9 +706,7 @@
   "Could not be uploaded:": "无法上传:",
   "New folder": "新建文件夹",
   "Rename": "重命名",
-  "Create": "创建",
-  "New folder in {{folder}}:": "在 {{folder}} 中新建文件夹:",
-  "Rename {{name}} to:": "将 {{name}} 重命名为:",
   "A name cannot contain a slash or backslash.": "名称不能包含斜杠或反斜杠。",
-  "The server did not answer.": "服务器没有响应。"
+  "The server did not answer.": "服务器没有响应。",
+  "Save": "保存"
 }

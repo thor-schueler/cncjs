@@ -707,9 +707,7 @@
   "Could not be uploaded:": "Kon niet worden geüpload:",
   "New folder": "Nieuwe map",
   "Rename": "Naam wijzigen",
-  "Create": "Maken",
-  "New folder in {{folder}}:": "Nieuwe map in {{folder}}:",
-  "Rename {{name}} to:": "Naam van {{name}} wijzigen in:",
   "A name cannot contain a slash or backslash.": "Een naam mag geen slash of backslash bevatten.",
-  "The server did not answer.": "De server heeft niet geantwoord."
+  "The server did not answer.": "De server heeft niet geantwoord.",
+  "Save": "Opslaan"
 }

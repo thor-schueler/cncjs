@@ -240,63 +240,88 @@ test('the watch directory creates and renames folders and files', async ({ cnc }
   const button = name => dialog.getByRole('button', { name, exact: true });
   const form = dialog.locator('form');
   const field = form.getByRole('textbox');
-  const message = form.getByRole('alert');
+  const message = dialog.getByRole('alert');
   const target = dialog.locator('strong').first();
+  const newRow = page.locator('tr[data-id="/"]');
+  // The field has to be in the row, and must cover the name
+  const expectFieldIn = row => expect.poll(async () => {
+    const [fieldBox, rowBox] = [await field.boundingBox(), await row.boundingBox()];
+    return Math.abs(fieldBox.y - rowBox.y) <= 1 && Math.abs(fieldBox.height - rowBox.height) <= 1;
+  }).toBe(true);
 
   // Without a selection, a new folder goes to the top level. It is selected and scrolled into view.
   await expect(button('Rename')).toBeDisabled();
   await button('New folder').click();
   await expect(field).toBeFocused();
-  await expect(form).toContainText('New folder in Top level:');
-  await expect(button('Create')).toBeDisabled();
-  await field.fill('zz a&b "1"');
-  await field.press('Enter');
+  await expect(field).toHaveValue('New folder');
+  await expectFieldIn(newRow);
+  await page.keyboard.type('zz a&b "1"');
+  await page.keyboard.press('Enter');
   await expect(form).toHaveCount(0);
+  await expect(newRow).toHaveCount(0);
   await expect(target).toHaveText('zz a&b "1"');
   await expect(rowOf(page, 'zz a&b "1"')).toBeInViewport();
   await button('Use top level').click();
 
-  // Into a closed folder, which is opened to show the new one
+  // Into a closed folder, which is opened for it
   await page.locator('tr[data-id]').first().evaluate(row => {
     row.closest('table').parentElement.scrollTop = 0;
   });
   await expect.poll(async () => (await namesIn(page)).includes('job')).toBe(true);
   await rowOf(page, 'job').scrollIntoViewIfNeeded();
   await clickName(page, 'job');
+  await expect(rowOf(page, 's1')).toBeVisible();
   await clickName(page, 'job');
   await expect(rowOf(page, 's1')).toHaveCount(0);
   await button('New folder').click();
-  await expect(form).toContainText('New folder in job:');
+  await expect(rowOf(page, 's1')).toBeVisible();
+  await expectFieldIn(newRow);
 
   // Names that cannot be used
-  await field.fill('a/b');
-  await expect(message).toContainText('slash');
-  await expect(button('Create')).toBeDisabled();
   await field.fill('..');
-  await expect(button('Create')).toBeDisabled();
+  await expect(button('Save')).toBeDisabled();
+  await field.fill('a/b');
+  await button('Save').click();
+  await expect(message).toContainText('slash');
   await field.fill('s1');
-  await button('Create').click();
+  await expect(message).toHaveCount(0);
+  await button('Save').click();
   await expect(message).toHaveText('A file or folder of that name already exists');
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('s1');
 
-  // What is being typed survives a change made by another client
+  // What is being typed survives a change made by another client, and the field follows its row
   await field.fill('s2');
+  await watch.write('a first.nc');
   await watch.write('job/other.nc');
-  await page.waitForTimeout(1000);
+  await expect(rowOf(page, 'other.nc')).toBeVisible();
   await expect(field).toHaveValue('s2');
   await expect(field).toBeFocused();
-  await button('Create').click();
+  await expectFieldIn(newRow);
+  await newRow.evaluate(row => {
+    row.closest('table').parentElement.scrollTop += 30;
+  });
+  await expectFieldIn(newRow);
+  await button('Save').click();
   await expect(target).toHaveText('job/s2');
-  await expect(rowOf(page, 'other.nc')).toBeVisible();
+
+  // Clicking elsewhere cancels, and still selects what is clicked
+  await button('New folder').click();
+  await expectFieldIn(newRow);
+  await clickName(page, 'other.nc');
+  await expect(form).toHaveCount(0);
+  await expect(newRow).toHaveCount(0);
+  await expect.poll(() => isSelected(page, 'other.nc')).toBe(true);
 
   // Renaming a folder keeps the folders in it open. Its whole name is selected in the field.
   await clickName(page, 's1');
   await expect(rowOf(page, 'op1.nc')).toBeVisible();
   await rowOf(page, 'job').locator('td').first().click();
+  await expect(rowOf(page, 's1')).toHaveCount(0);
   await rowOf(page, 'job').locator('td').first().click();
   await expect(rowOf(page, 'op1.nc')).toBeVisible();
   await button('Rename').click();
+  await expectFieldIn(rowOf(page, 'job'));
   await page.keyboard.type('Größe');
   await expect(field).toHaveValue('Größe');
   await page.keyboard.press('Enter');
@@ -311,10 +336,11 @@ test('the watch directory creates and renames folders and files', async ({ cnc }
   await clickName(page, 'op1.nc');
   await button('Rename').click();
   await page.keyboard.type('op2');
-  await button('Rename').last().click();
+  await button('Save').click();
   await expect(message).toHaveText('A file or folder of that name already exists');
   await page.keyboard.press('Escape');
   await expect(form).toHaveCount(0);
+  await expect(message).toHaveCount(0);
   await expect(page.getByText('Watch Directory', { exact: true }).last()).toBeVisible();
   await button('Rename').click();
   await page.keyboard.type('face');

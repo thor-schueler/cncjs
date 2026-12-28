@@ -709,9 +709,7 @@
   "Could not be uploaded:": "Не удалось загрузить:",
   "New folder": "Новая папка",
   "Rename": "Переименовать",
-  "Create": "Создать",
-  "New folder in {{folder}}:": "Новая папка в {{folder}}:",
-  "Rename {{name}} to:": "Переименовать {{name}} в:",
   "A name cannot contain a slash or backslash.": "Имя не может содержать косую или обратную косую черту.",
-  "The server did not answer.": "Сервер не ответил."
+  "The server did not answer.": "Сервер не ответил.",
+  "Save": "Сохранить"
 }

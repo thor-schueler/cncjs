@@ -28,6 +28,32 @@ export const getTargetFolder = (node) => {
   return node.props.type === 'd' ? getNodePath(node) : node.props.path;
 };
 
+// Node id of the row for a folder that is not created yet. No path has this id, because
+// `getNodeId()` encodes slashes.
+export const NEW_FOLDER_NODE_ID = '/';
+
+/**
+ * @brief Adds the row for a folder that is not created yet, as the first one of its folder.
+ * @param nodes - the tree nodes
+ * @param folder - path of the folder it is to be created in; empty for the watch directory itself
+ * @return new tree nodes; without the row if the folder is not among them
+ */
+export const addNewFolderNode = (nodes, folder) => {
+  const newFolderNode = { id: NEW_FOLDER_NODE_ID, name: '', props: { type: 'd', path: folder } };
+  if (!folder) {
+    return [newFolderNode, ...nodes];
+  }
+  return nodes.map((node) => {
+    const nodePath = getNodePath(node);
+    if (nodePath === folder) {
+      return { ...node, children: [newFolderNode, ...(node.children || [])] };
+    }
+    return folder.startsWith(`${nodePath}/`) && node.children
+      ? { ...node, children: addNewFolderNode(node.children, folder) }
+      : node;
+  });
+};
+
 /**
  * @brief Gives the folders that a file or folder is in.
  * @param filePath - path relative to the watch directory

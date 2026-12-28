@@ -709,9 +709,7 @@
   "Could not be uploaded:": "Nepodařilo se nahrát:",
   "New folder": "Nová složka",
   "Rename": "Přejmenovat",
-  "Create": "Vytvořit",
-  "New folder in {{folder}}:": "Nová složka v {{folder}}:",
-  "Rename {{name}} to:": "Přejmenovat {{name}} na:",
   "A name cannot contain a slash or backslash.": "Název nesmí obsahovat lomítko ani zpětné lomítko.",
-  "The server did not answer.": "Server neodpověděl."
+  "The server did not answer.": "Server neodpověděl.",
+  "Save": "Uložit"
 }

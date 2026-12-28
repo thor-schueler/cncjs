@@ -709,9 +709,7 @@
   "Could not be uploaded:": "Не вдалося завантажити:",
   "New folder": "Нова папка",
   "Rename": "Перейменувати",
-  "Create": "Створити",
-  "New folder in {{folder}}:": "Нова папка в {{folder}}:",
-  "Rename {{name}} to:": "Перейменувати {{name}} на:",
   "A name cannot contain a slash or backslash.": "Назва не може містити скісну або зворотну скісну риску.",
-  "The server did not answer.": "Сервер не відповів."
+  "The server did not answer.": "Сервер не відповів.",
+  "Save": "Зберегти"
 }

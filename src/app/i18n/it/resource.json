@@ -708,9 +708,7 @@
   "Could not be uploaded:": "Caricamento non riuscito:",
   "New folder": "Nuova cartella",
   "Rename": "Rinomina",
-  "Create": "Crea",
-  "New folder in {{folder}}:": "Nuova cartella in {{folder}}:",
-  "Rename {{name}} to:": "Rinomina {{name}} in:",
   "A name cannot contain a slash or backslash.": "Un nome non può contenere una barra o una barra rovesciata.",
-  "The server did not answer.": "Il server non ha risposto."
+  "The server did not answer.": "Il server non ha risposto.",
+  "Save": "Salva"
 }

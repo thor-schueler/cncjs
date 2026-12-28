@@ -706,9 +706,7 @@
   "Could not be uploaded:": "アップロードできませんでした:",
   "New folder": "新しいフォルダー",
   "Rename": "名前の変更",
-  "Create": "作成",
-  "New folder in {{folder}}:": "{{folder}} の新しいフォルダー:",
-  "Rename {{name}} to:": "{{name}} の新しい名前:",
   "A name cannot contain a slash or backslash.": "名前にスラッシュやバックスラッシュは使用できません。",
-  "The server did not answer.": "サーバーが応答しませんでした。"
+  "The server did not answer.": "サーバーが応答しませんでした。",
+  "Save": "保存"
 }

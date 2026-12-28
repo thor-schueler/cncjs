@@ -707,9 +707,7 @@
   "Could not be uploaded:": "Konnte nicht hochgeladen werden:",
   "New folder": "Neuer Ordner",
   "Rename": "Umbenennen",
-  "Create": "Erstellen",
-  "New folder in {{folder}}:": "Neuer Ordner in {{folder}}:",
-  "Rename {{name}} to:": "{{name}} umbenennen in:",
   "A name cannot contain a slash or backslash.": "Ein Name darf keinen Schrägstrich oder umgekehrten Schrägstrich enthalten.",
-  "The server did not answer.": "Der Server hat nicht geantwortet."
+  "The server did not answer.": "Der Server hat nicht geantwortet.",
+  "Save": "Speichern"
 }

@@ -708,9 +708,7 @@
   "Could not be uploaded:": "No se pudo subir:",
   "New folder": "Nueva carpeta",
   "Rename": "Cambiar nombre",
-  "Create": "Crear",
-  "New folder in {{folder}}:": "Nueva carpeta en {{folder}}:",
-  "Rename {{name}} to:": "Cambiar el nombre de {{name}} a:",
   "A name cannot contain a slash or backslash.": "Un nombre no puede contener una barra ni una barra invertida.",
-  "The server did not answer.": "El servidor no respondió."
+  "The server did not answer.": "El servidor no respondió.",
+  "Save": "Guardar"
 }

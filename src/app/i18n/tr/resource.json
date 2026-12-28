@@ -707,9 +707,7 @@
   "Could not be uploaded:": "Yüklenemedi:",
   "New folder": "Yeni klasör",
   "Rename": "Yeniden adlandır",
-  "Create": "Oluştur",
-  "New folder in {{folder}}:": "{{folder}} içinde yeni klasör:",
-  "Rename {{name}} to:": "{{name}} için yeni ad:",
   "A name cannot contain a slash or backslash.": "Bir ad eğik çizgi veya ters eğik çizgi içeremez.",
-  "The server did not answer.": "Sunucu yanıt vermedi."
+  "The server did not answer.": "Sunucu yanıt vermedi.",
+  "Save": "Kaydet"
 }

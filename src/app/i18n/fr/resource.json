@@ -708,9 +708,7 @@
   "Could not be uploaded:": "Échec du chargement :",
   "New folder": "Nouveau dossier",
   "Rename": "Renommer",
-  "Create": "Créer",
-  "New folder in {{folder}}:": "Nouveau dossier dans {{folder}} :",
-  "Rename {{name}} to:": "Renommer {{name}} en :",
   "A name cannot contain a slash or backslash.": "Un nom ne peut pas contenir de barre oblique ni de barre oblique inverse.",
-  "The server did not answer.": "Le serveur n'a pas répondu."
+  "The server did not answer.": "Le serveur n'a pas répondu.",
+  "Save": "Enregistrer"
 }
