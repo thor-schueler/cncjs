@@ -709,5 +709,11 @@
   "Rename": "Перейменувати",
   "A name cannot contain a slash or backslash.": "Назва не може містити скісну або зворотну скісну риску.",
   "The server did not answer.": "Сервер не відповів.",
-  "Save": "Зберегти"
+  "Save": "Зберегти",
+  "Move to…": "Перемістити до…",
+  "Move {{name}} to:": "Перемістити {{name}} до:",
+  "Already here": "Уже тут",
+  "Cannot be moved into itself": "Не можна перемістити в саму себе",
+  "Move here": "Перемістити сюди",
+  "Back": "Назад"
 }

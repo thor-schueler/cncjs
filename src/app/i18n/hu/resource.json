@@ -707,5 +707,11 @@
   "Rename": "Átnevezés",
   "A name cannot contain a slash or backslash.": "A név nem tartalmazhat perjelet vagy fordított perjelet.",
   "The server did not answer.": "A kiszolgáló nem válaszolt.",
-  "Save": "Mentés"
+  "Save": "Mentés",
+  "Move to…": "Áthelyezés…",
+  "Move {{name}} to:": "{{name}} áthelyezése ide:",
+  "Already here": "Már itt van",
+  "Cannot be moved into itself": "Nem helyezhető át önmagába",
+  "Move here": "Áthelyezés ide",
+  "Back": "Vissza"
 }

@@ -49,6 +49,7 @@
 
 // The breadcrumb and the list below it
 .panel {
+    position: relative;
     border: 1px solid var(--color-border-strong);
     border-radius: 4px;
     overflow: hidden;
@@ -57,6 +58,115 @@
         padding-top: 4px;
         padding-bottom: 4px;
         border-bottom: 1px solid var(--color-border-subtle);
+    }
+}
+
+// The folder picker covers the list. The list keeps its place, so that it still has a size to fit
+// its columns to, but it cannot be clicked or focused.
+.panel-covered > :not(.picker) {
+    visibility: hidden;
+}
+
+.picker {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    outline: 0;
+}
+
+.picker-title {
+    flex: none;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--color-border-strong);
+    background: var(--color-surface-active);
+    font-weight: bold;
+    line-height: 35px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.picker-folders {
+    flex: 1;
+    min-height: 0;
+    padding: 4px 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.picker-folder {
+    display: flex;
+    align-items: center;
+    height: 28px;
+
+    &:hover {
+        background: var(--color-surface-hover);
+    }
+
+    label {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        min-width: 0;
+        height: 100%;
+        margin: 0;
+        padding-right: 12px;
+        font-weight: normal;
+        cursor: pointer;
+    }
+
+    input[type="radio"] {
+        flex: none;
+        margin: 0 8px 0 2px;
+    }
+}
+
+.picker-folder-chosen,
+.picker-folder-chosen:hover {
+    background: var(--color-tree-selected-bg);
+}
+
+.picker-folder .picker-folder-disabled {
+    color: var(--color-text-subtle);
+    cursor: default;
+}
+
+.picker-folder-name {
+    margin-left: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+}
+
+.picker-obstacle {
+    flex: none;
+    margin-left: auto;
+    padding-left: 12px;
+}
+
+.picker-arrow {
+    flex: none;
+    width: 26px;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-icon);
+}
+
+.picker-buttons {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    padding: 8px 10px;
+    border-top: 1px solid var(--color-border-subtle);
+
+    button + button {
+        margin-left: 6px;
     }
 }
 

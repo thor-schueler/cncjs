@@ -708,5 +708,11 @@
   "Rename": "Renomear",
   "A name cannot contain a slash or backslash.": "Um nome não pode conter barra nem barra invertida.",
   "The server did not answer.": "O servidor não respondeu.",
-  "Save": "Salvar"
+  "Save": "Salvar",
+  "Move to…": "Mover para…",
+  "Move {{name}} to:": "Mover {{name}} para:",
+  "Already here": "Já está aqui",
+  "Cannot be moved into itself": "Não pode ser movida para dentro de si mesma",
+  "Move here": "Mover para cá",
+  "Back": "Voltar"
 }

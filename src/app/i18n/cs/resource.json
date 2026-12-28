@@ -709,5 +709,11 @@
   "Rename": "Přejmenovat",
   "A name cannot contain a slash or backslash.": "Název nesmí obsahovat lomítko ani zpětné lomítko.",
   "The server did not answer.": "Server neodpověděl.",
-  "Save": "Uložit"
+  "Save": "Uložit",
+  "Move to…": "Přesunout do…",
+  "Move {{name}} to:": "Přesunout {{name}} do:",
+  "Already here": "Již zde",
+  "Cannot be moved into itself": "Nelze přesunout do sebe sama",
+  "Move here": "Přesunout sem",
+  "Back": "Zpět"
 }

@@ -14,6 +14,7 @@ import log from 'app/lib/log';
 import renderer from './renderer';
 import styles from './renderer.styl';
 import WatchDirectoryBreadcrumb from './WatchDirectoryBreadcrumb';
+import WatchDirectoryFolderPicker from './WatchDirectoryFolderPicker';
 import WatchDirectoryNameForm from './WatchDirectoryNameForm';
 import {
   NEW_FOLDER_NODE_ID,
@@ -59,6 +60,8 @@ class WatchDirectory extends PureComponent {
       // The file or folder that is being named: { type, folder, name, saving, error }. `name` is the
       // current name of what is renamed, and empty for a new folder.
       naming: null,
+      // The file or folder for which a new folder is being chosen: { type, folder, name, saving, error }
+      moving: null,
       refreshing: false
     };
 
@@ -117,6 +120,13 @@ class WatchDirectory extends PureComponent {
       const res = await api.watch.getFiles({ path: folder });
       return res.body.files;
     };
+
+    /**
+     * @brief Gives the paths of the open folders.
+     */
+    getOpenFolders() {
+      return this.treeNode.tree.nodes.filter(node => node.state.open).map(getNodePath);
+    }
 
     /**
      * @brief Gives the folders that are open, including those that are just being opened.
@@ -219,6 +229,10 @@ class WatchDirectory extends PureComponent {
       const { naming } = this.state;
       if (naming && !naming.saving && !this.getNamedNode()) { // It was removed meanwhile
         this.stopNaming();
+      }
+      const { moving } = this.state;
+      if (moving && !moving.saving && !tree.getNodeById(getNodeId(path.join(moving.folder, moving.name)))) {
+        this.handleCancelMoving();
       }
     }
 
@@ -495,13 +509,65 @@ class WatchDirectory extends PureComponent {
       }
       this.setState({ naming: { ...naming, saving: true, error: '' } });
 
-      const oldPath = name && path.join(folder, name);
-      const newPath = path.join(folder, newName);
+      await this.savePath({
+        type,
+        oldPath: name && path.join(folder, name),
+        newPath: path.join(folder, newName),
+        onSaved: () => this.stopNaming(),
+        onError: (error) => this.setState({ naming: { ...naming, saving: false, error } })
+      });
+    };
+
+    handleClickMove = () => {
+      const { name, props } = this.treeNode.tree.getSelectedNode();
+      this.setState({
+        moving: { type: props.type, folder: props.path, name, saving: false, error: '' }
+      });
+    };
+
+    handleCancelMoving = () => {
+      this.setState({ moving: null });
+    };
+
+    handleChangeMoveFolder = () => {
+      const { moving } = this.state;
+      if (moving.error) {
+        this.setState({ moving: { ...moving, error: '' } });
+      }
+    };
+
+    /**
+     * @brief Moves the file or folder to another folder, and then shows and selects it there.
+     * @param newFolder - path of the folder that was chosen
+     */
+    handleSubmitMove = async (newFolder) => {
+      const { moving } = this.state;
+      const { type, folder, name } = moving;
+      this.setState({ moving: { ...moving, saving: true, error: '' } });
+
+      await this.savePath({
+        type,
+        oldPath: path.join(folder, name),
+        newPath: path.join(newFolder, name),
+        onSaved: () => this.setState({ moving: null }),
+        onError: (error) => this.setState({ moving: { ...moving, saving: false, error } })
+      });
+    };
+
+    /**
+     * @brief Creates a folder, or renames or moves a file or folder, and then shows and selects it.
+     * @param options.type - 'd' for a folder
+     * @param options.oldPath - the current path; empty for a new folder
+     * @param options.newPath - the path to give it
+     * @param options.onSaved - called when it has the new path, before the list is loaded again
+     * @param options.onError - called with the reason if it could not be saved
+     */
+    async savePath({ type, oldPath, newPath, onSaved, onError }) {
       // Taken now, because the folders are no longer in the tree if it is loaded again meanwhile
-      const openFolders = this.treeNode.tree.nodes.filter(node => node.state.open).map(getNodePath);
+      const openFolders = this.getOpenFolders();
 
       try {
-        if (!name) {
+        if (!oldPath) {
           await api.watch.createFolder({ folder: newPath });
         } else if (type === 'd') {
           await api.watch.renameFolder({ folder: oldPath, to: newPath });
@@ -513,7 +579,7 @@ class WatchDirectory extends PureComponent {
         const error = (body && body.msg) || i18n._('The server did not answer.');
         log.error(`Failed to save ${JSON.stringify(newPath)} in the watch directory: ${error}`);
         if (this.isOpen()) {
-          this.setState({ naming: { ...naming, saving: false, error } });
+          onError(error);
           this.refresh(); // The list may be out of date
         }
         return;
@@ -522,15 +588,15 @@ class WatchDirectory extends PureComponent {
       if (!this.isOpen()) {
         return;
       }
-      const getNewPath = (filePath) => (name ? getMovedPath(filePath, oldPath, newPath) : filePath);
-      this.stopNaming();
+      const getNewPath = (filePath) => (oldPath ? getMovedPath(filePath, oldPath, newPath) : filePath);
+      onSaved();
       this.setState(({ existing }) => ({
         existing: existing && { ...existing, folder: getNewPath(existing.folder) }
       }));
 
       const foldersToOpen = [...openFolders.map(getNewPath), ...getParentFolders(newPath)];
       await this.refreshCompletely({ foldersToOpen, pathToSelect: newPath });
-    };
+    }
 
     /**
      * @brief Tells whether the dialog is still open. It may be closed while a request is under way.
@@ -676,7 +742,9 @@ class WatchDirectory extends PureComponent {
     render() {
       const { state, actions } = this.props;
       const { selectedNode = null } = state.modal.params;
-      const { dragging, uploading, uploadProgress, existing, failed, naming, refreshing } = this.state;
+      const { dragging, uploading, uploadProgress, existing, failed, naming, moving, refreshing } = this.state;
+      const isBusy = uploading || Boolean(naming) || Boolean(moving);
+      const { error = '' } = naming || moving || {};
       const targetFolder = getTargetFolder(selectedNode);
       const canUpload = selectedNode && selectedNode.props.type === 'f';
       const isNamingFile = Boolean(naming) && naming.type !== 'd';
@@ -704,7 +772,7 @@ class WatchDirectory extends PureComponent {
                 className="btn btn-default"
                 title={targetFolderHint}
                 onClick={this.handleClickUpload}
-                disabled={uploading || Boolean(naming)}
+                disabled={isBusy}
               >
                 <i aria-hidden="true" className="fa fa-upload" />
                 <Space width="4" />
@@ -715,7 +783,7 @@ class WatchDirectory extends PureComponent {
                 className="btn btn-default"
                 title={targetFolderHint}
                 onClick={this.handleClickNewFolder}
-                disabled={uploading || Boolean(naming)}
+                disabled={isBusy}
               >
                 <i aria-hidden="true" className="fa fa-folder-o" />
                 <Space width="4" />
@@ -725,9 +793,17 @@ class WatchDirectory extends PureComponent {
                 type="button"
                 className="btn btn-default"
                 onClick={this.handleClickRename}
-                disabled={!selectedNode || uploading || Boolean(naming)}
+                disabled={!selectedNode || isBusy}
               >
                 {i18n._('Rename')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-default"
+                onClick={this.handleClickMove}
+                disabled={!selectedNode || isBusy}
+              >
+                {i18n._('Move to…')}
               </button>
               {uploading && (
                 <i aria-hidden="true" className="fa fa-circle-o-notch fa-spin" style={{ marginLeft: 8 }} />
@@ -739,11 +815,16 @@ class WatchDirectory extends PureComponent {
                 title={i18n._('Refresh')}
                 aria-label={i18n._('Refresh')}
                 onClick={() => this.refresh()}
+                disabled={Boolean(moving)}
               >
                 <i aria-hidden="true" className={classNames('fa fa-refresh', { 'fa-spin': refreshing })} />
               </button>
             </div>
-            <div className={watchDirectoryStyles.panel}>
+            <div
+              className={classNames(watchDirectoryStyles.panel, {
+                [watchDirectoryStyles.panelCovered]: moving
+              })}
+            >
               <WatchDirectoryBreadcrumb
                 folder={targetFolder}
                 isSelected={!selectedNode || selectedNode.props.type === 'd'}
@@ -919,10 +1000,21 @@ class WatchDirectory extends PureComponent {
                   </div>
                 )}
               </div>
+              {moving && (
+                <WatchDirectoryFolderPicker
+                  item={moving}
+                  initialOpenFolders={this.getOpenFolders()}
+                  listFolder={this.listFolder}
+                  saving={moving.saving}
+                  onChange={this.handleChangeMoveFolder}
+                  onSubmit={this.handleSubmitMove}
+                  onCancel={this.handleCancelMoving}
+                />
+              )}
             </div>
-            {naming && naming.error && (
+            {error && (
               <div role="alert" className={classNames(watchDirectoryStyles.message, watchDirectoryStyles.messageError)}>
-                <div className={watchDirectoryStyles.messageText}>{naming.error}</div>
+                <div className={watchDirectoryStyles.messageText}>{error}</div>
               </div>
             )}
             {existing && (
@@ -992,7 +1084,7 @@ class WatchDirectory extends PureComponent {
                   actions.closeModal();
                 }
               }}
-              disabled={!canUpload}
+              disabled={!canUpload || Boolean(moving)}
             >
               {i18n._('Load G-code')}
             </button>

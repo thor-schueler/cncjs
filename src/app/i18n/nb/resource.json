@@ -707,5 +707,11 @@
   "Rename": "Gi nytt navn",
   "A name cannot contain a slash or backslash.": "Et navn kan ikke inneholde skråstrek eller omvendt skråstrek.",
   "The server did not answer.": "Serveren svarte ikke.",
-  "Save": "Lagre"
+  "Save": "Lagre",
+  "Move to…": "Flytt til…",
+  "Move {{name}} to:": "Flytt {{name}} til:",
+  "Already here": "Allerede her",
+  "Cannot be moved into itself": "Kan ikke flyttes inn i seg selv",
+  "Move here": "Flytt hit",
+  "Back": "Tilbake"
 }

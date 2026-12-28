@@ -708,5 +708,11 @@
   "Rename": "Rinomina",
   "A name cannot contain a slash or backslash.": "Un nome non può contenere una barra o una barra rovesciata.",
   "The server did not answer.": "Il server non ha risposto.",
-  "Save": "Salva"
+  "Save": "Salva",
+  "Move to…": "Sposta in…",
+  "Move {{name}} to:": "Sposta {{name}} in:",
+  "Already here": "Già qui",
+  "Cannot be moved into itself": "Non può essere spostata in se stessa",
+  "Move here": "Sposta qui",
+  "Back": "Indietro"
 }

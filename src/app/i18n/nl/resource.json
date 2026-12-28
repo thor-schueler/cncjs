@@ -707,5 +707,11 @@
   "Rename": "Naam wijzigen",
   "A name cannot contain a slash or backslash.": "Een naam mag geen slash of backslash bevatten.",
   "The server did not answer.": "De server heeft niet geantwoord.",
-  "Save": "Opslaan"
+  "Save": "Opslaan",
+  "Move to…": "Verplaatsen naar…",
+  "Move {{name}} to:": "{{name}} verplaatsen naar:",
+  "Already here": "Al hier",
+  "Cannot be moved into itself": "Kan niet in zichzelf worden verplaatst",
+  "Move here": "Hierheen verplaatsen",
+  "Back": "Terug"
 }

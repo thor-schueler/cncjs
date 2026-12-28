@@ -707,5 +707,11 @@
   "Rename": "Yeniden adlandır",
   "A name cannot contain a slash or backslash.": "Bir ad eğik çizgi veya ters eğik çizgi içeremez.",
   "The server did not answer.": "Sunucu yanıt vermedi.",
-  "Save": "Kaydet"
+  "Save": "Kaydet",
+  "Move to…": "Taşı…",
+  "Move {{name}} to:": "{{name}} şuraya taşınsın:",
+  "Already here": "Zaten burada",
+  "Cannot be moved into itself": "Kendi içine taşınamaz",
+  "Move here": "Buraya taşı",
+  "Back": "Geri"
 }

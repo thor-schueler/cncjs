@@ -706,5 +706,11 @@
   "Rename": "名前の変更",
   "A name cannot contain a slash or backslash.": "名前にスラッシュやバックスラッシュは使用できません。",
   "The server did not answer.": "サーバーが応答しませんでした。",
-  "Save": "保存"
+  "Save": "保存",
+  "Move to…": "移動…",
+  "Move {{name}} to:": "{{name}} の移動先:",
+  "Already here": "現在の場所",
+  "Cannot be moved into itself": "自分自身の中には移動できません",
+  "Move here": "ここに移動",
+  "Back": "戻る"
 }

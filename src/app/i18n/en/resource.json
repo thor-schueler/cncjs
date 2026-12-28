@@ -707,5 +707,11 @@
   "Rename": "Rename",
   "A name cannot contain a slash or backslash.": "A name cannot contain a slash or backslash.",
   "The server did not answer.": "The server did not answer.",
-  "Save": "Save"
+  "Save": "Save",
+  "Move to…": "Move to…",
+  "Move {{name}} to:": "Move {{name}} to:",
+  "Already here": "Already here",
+  "Cannot be moved into itself": "Cannot be moved into itself",
+  "Move here": "Move here",
+  "Back": "Back"
 }

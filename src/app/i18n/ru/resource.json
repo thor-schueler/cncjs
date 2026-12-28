@@ -709,5 +709,11 @@
   "Rename": "Переименовать",
   "A name cannot contain a slash or backslash.": "Имя не может содержать косую или обратную косую черту.",
   "The server did not answer.": "Сервер не ответил.",
-  "Save": "Сохранить"
+  "Save": "Сохранить",
+  "Move to…": "Переместить в…",
+  "Move {{name}} to:": "Переместить {{name}} в:",
+  "Already here": "Уже здесь",
+  "Cannot be moved into itself": "Нельзя переместить в саму себя",
+  "Move here": "Переместить сюда",
+  "Back": "Назад"
 }

@@ -708,5 +708,11 @@
   "Rename": "Renommer",
   "A name cannot contain a slash or backslash.": "Un nom ne peut pas contenir de barre oblique ni de barre oblique inverse.",
   "The server did not answer.": "Le serveur n'a pas répondu.",
-  "Save": "Enregistrer"
+  "Save": "Enregistrer",
+  "Move to…": "Déplacer vers…",
+  "Move {{name}} to:": "Déplacer {{name}} vers :",
+  "Already here": "Déjà ici",
+  "Cannot be moved into itself": "Impossible de le déplacer dans lui-même",
+  "Move here": "Déplacer ici",
+  "Back": "Retour"
 }

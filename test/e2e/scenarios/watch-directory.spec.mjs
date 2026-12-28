@@ -478,3 +478,89 @@ test('the watch directory lines up names, icons and column headers', async ({ cn
   expect(await nameStart('job1')).toBe(await nameStart('job2'));
   expect(await nameStart('top.nc')).toBe(await nameStart('job2'));
 });
+
+test('the watch directory moves files and folders', async ({ cnc }) => {
+  const { page } = cnc;
+  const watch = await createWatchApi(page);
+  await watch.write('job/s1/op1.nc', 'one');
+  await watch.write('job/s1/op2.nc', 'two');
+  await watch.write('done/a&b "1"/op1.nc', 'other');
+  await watch.write('top.nc', 'top');
+  await openDialog(page, cnc.port);
+
+  const dialog = page.locator('table').filter({ hasText: 'Date modified' }).locator('xpath=../../..');
+  const button = name => dialog.getByRole('button', { name, exact: true });
+  const picker = dialog.locator('form');
+  const folder = name => picker.getByRole('radio', { name });
+  const arrow = name => picker.getByRole('button', { name, exact: true });
+  const message = dialog.getByRole('alert');
+  const breadcrumb = dialog.getByRole('navigation', { name: 'Target folder:' });
+
+  // The open folders are open here too. Where it is now cannot be chosen.
+  await expect(button('Move to…')).toBeDisabled();
+  await clickName(page, 'job');
+  await clickName(page, 's1');
+  await clickName(page, 'op1.nc');
+  await button('Move to…').click();
+  await expect(picker).toContainText('Move op1.nc to:');
+  await expect(picker.getByRole('radio')).toHaveCount(4);
+  await expect(folder(/^s1/)).toBeDisabled();
+  await expect(picker).toContainText('Already here');
+  await expect(button('Move here')).toBeDisabled();
+  await expect(button('Upload')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Load G-code', exact: true })).toBeDisabled();
+  await expect(rowOf(page, 'op1.nc')).toBeHidden();
+
+  // A name that is taken is refused, and another folder can be chosen
+  await arrow('done').click();
+  await folder('a&b "1"').check();
+  await button('Move here').click();
+  await expect(message).toHaveText('A file or folder of that name already exists');
+  await expect(picker).toBeVisible();
+  await folder('done').check();
+  await expect(message).toHaveCount(0);
+  await button('Move here').click();
+  await expect(picker).toHaveCount(0);
+
+  // It is shown and selected in the new folder, and the other folders stay open
+  await expect(breadcrumb).toHaveText('Watch Directorydone');
+  await expect.poll(() => isSelected(page, 'op1.nc')).toBe(true);
+  await expect(rowOf(page, 'op2.nc')).toBeVisible();
+  expect(await watch.read('done/op1.nc')).toBe('one');
+  expect(await watch.read('job/s1/op1.nc')).toBe(null);
+  expect(await watch.read('done/a&b "1"/op1.nc')).toBe('other');
+
+  // A folder cannot be moved into itself. It stays open when it is moved.
+  await rowOf(page, 's1').locator('.fa-chevron-down').click();
+  await rowOf(page, 's1').locator('.fa-chevron-right').click();
+  await expect.poll(() => isSelected(page, 's1')).toBe(true);
+  await button('Move to…').click();
+  await expect(picker).toContainText('Cannot be moved into itself');
+  await expect(folder(/^s1/)).toBeDisabled();
+  await expect(arrow('s1')).toHaveCount(0);
+  await folder('Watch Directory').check();
+  await page.keyboard.press('Enter');
+  await expect(picker).toHaveCount(0);
+  await expect(breadcrumb).toHaveText('Watch Directorys1');
+  await expect(rowOf(page, 'op2.nc')).toBeVisible();
+  expect(await watch.read('s1/op2.nc')).toBe('two');
+
+  // Back and Escape change nothing
+  await clickName(page, 'top.nc');
+  await button('Move to…').click();
+  await folder('job').check();
+  await button('Back').click();
+  await expect(picker).toHaveCount(0);
+  await expect.poll(() => isSelected(page, 'top.nc')).toBe(true);
+  await button('Move to…').click();
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(rowOf(page, 'top.nc')).toBeVisible();
+  expect(await watch.read('top.nc')).toBe('top');
+
+  // It closes if another client removes what is to be moved
+  await button('Move to…').click();
+  await expect(picker).toBeVisible();
+  await watch.deleteFile('top.nc');
+  await expect(picker).toHaveCount(0);
+});

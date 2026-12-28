@@ -706,5 +706,11 @@
   "Rename": "重命名",
   "A name cannot contain a slash or backslash.": "名称不能包含斜杠或反斜杠。",
   "The server did not answer.": "服务器没有响应。",
-  "Save": "保存"
+  "Save": "保存",
+  "Move to…": "移动到…",
+  "Move {{name}} to:": "将 {{name}} 移动到:",
+  "Already here": "已在此处",
+  "Cannot be moved into itself": "无法移动到自身内",
+  "Move here": "移动到此处",
+  "Back": "返回"
 }
