@@ -253,20 +253,27 @@ class WatchDirectory extends PureComponent {
 
     handleClickTree = (event) => {
       const row = event.target.closest('[data-id]');
-      // The second click of a double click has no effect here
-      if (!row || event.detail > 1) {
+      if (!row) {
         return;
       }
-      // The tree itself handles a click on the arrow. The class name is not a valid selector.
+      // The class name is not a valid selector
       const [toggler] = row.getElementsByClassName(styles.treeToggler);
-      if (toggler && toggler.contains(event.target)) {
+      const isArrow = Boolean(toggler && toggler.contains(event.target));
+      if (isArrow) {
+        // The tree would toggle the folder a second time
+        event.stopPropagation();
+      } else if (event.detail > 1) { // The second click of a double click on the name
         return;
       }
       const tree = this.treeNode.tree;
       const node = tree.getNodeById(row.getAttribute('data-id'));
       if (node && node.props.type === 'd') {
-        // Opening the folder replaces the clicked row, so the tree would not select it afterwards
-        tree.selectNode(node);
+        // Opening the folder replaces the clicked row, so the tree would not select it afterwards.
+        // Closing it with the arrow keeps the selection; if that is in the folder, the tree selects
+        // the folder instead.
+        if (!isArrow || !node.state.open) {
+          tree.selectNode(node);
+        }
         this.toggleFolder(node);
       }
     };

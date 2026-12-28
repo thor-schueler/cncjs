@@ -90,6 +90,7 @@ test('the watch directory opens, closes and deselects by clicking', async ({ cnc
   const { page } = cnc;
   const watch = await createWatchApi(page);
   await watch.write('job/op1.nc');
+  await watch.write('top.nc');
   await openDialog(page, cnc.port);
   const load = page.getByRole('button', { name: 'Load G-code', exact: true });
 
@@ -100,18 +101,43 @@ test('the watch directory opens, closes and deselects by clicking', async ({ cnc
   await expect(rowOf(page, 'op1.nc')).toHaveCount(0);
   expect(await isSelected(page, 'job')).toBe(true);
 
-  // The arrow toggles once, and so does a double click
-  await rowOf(page, 'job').locator('.fa-chevron-right').click();
+  // Opening a folder with the arrow selects it too
+  const openArrow = name => rowOf(page, name).locator('.fa-chevron-right');
+  const closeArrow = name => rowOf(page, name).locator('.fa-chevron-down');
+  await clickName(page, 'top.nc');
+  await expect.poll(() => isSelected(page, 'top.nc')).toBe(true);
+  await openArrow('job').click();
   await expect(rowOf(page, 'op1.nc')).toBeVisible();
-  await rowOf(page, 'job').locator('.fa-chevron-down').click();
+  await expect.poll(() => isSelected(page, 'job')).toBe(true);
+
+  // Closing it with the arrow selects it only if the selection would be hidden
+  await clickName(page, 'top.nc');
+  await expect.poll(() => isSelected(page, 'top.nc')).toBe(true);
+  await closeArrow('job').click();
   await expect(rowOf(page, 'op1.nc')).toHaveCount(0);
+  expect(await isSelected(page, 'top.nc')).toBe(true);
+  await openArrow('job').click();
+  await clickName(page, 'op1.nc');
+  await expect.poll(() => isSelected(page, 'op1.nc')).toBe(true);
+  await closeArrow('job').click();
+  await expect(rowOf(page, 'op1.nc')).toHaveCount(0);
+  await expect.poll(() => isSelected(page, 'job')).toBe(true);
+
+  // Opening it while it is selected keeps it selected
+  await openArrow('job').click();
+  await expect(rowOf(page, 'op1.nc')).toBeVisible();
+  expect(await isSelected(page, 'job')).toBe(true);
+  await closeArrow('job').click();
+  await expect(rowOf(page, 'op1.nc')).toHaveCount(0);
+
+  // A double click on the name toggles once
   await rowOf(page, 'job').locator('td').first().dblclick();
   await expect(rowOf(page, 'op1.nc')).toBeVisible();
 
   await clickName(page, 'op1.nc');
   await expect(load).toBeEnabled();
   const list = await rowOf(page, 'op1.nc').boundingBox();
-  await page.mouse.click(list.x + 40, list.y + list.height + 60);
+  await page.mouse.click(list.x + 40, list.y + list.height + 90);
   await expect(load).toBeDisabled();
 
   await rowOf(page, 'op1.nc').locator('td').first().dblclick();
