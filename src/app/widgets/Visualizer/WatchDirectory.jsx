@@ -14,6 +14,7 @@ import log from 'app/lib/log';
 import renderer from './renderer';
 import styles from './renderer.styl';
 import WatchDirectoryBreadcrumb from './WatchDirectoryBreadcrumb';
+import WatchDirectoryDeletePrompt from './WatchDirectoryDeletePrompt';
 import WatchDirectoryFolderPicker from './WatchDirectoryFolderPicker';
 import WatchDirectoryNameForm from './WatchDirectoryNameForm';
 import {
@@ -29,6 +30,16 @@ import {
 } from './watch-directory-nodes';
 import { uploadFiles } from './watch-directory-upload';
 import watchDirectoryStyles from './watch-directory.styl';
+
+/**
+ * @brief Gives the reason why a request failed.
+ * @param res - the response; undefined if there is none
+ * @return the message of the server, or that it did not answer
+ */
+const getErrorMessage = (res) => {
+  const { body } = { ...res };
+  return (body && body.msg) || i18n._('The server did not answer.');
+};
 
 class WatchDirectory extends PureComponent {
     static propTypes = {
@@ -62,6 +73,8 @@ class WatchDirectory extends PureComponent {
       naming: null,
       // The file or folder for which a new folder is being chosen: { type, folder, name, saving, error }
       moving: null,
+      // The file or folder that the user is asked about deleting: { type, folder, name, saving, error }
+      deleting: null,
       refreshing: false
     };
 
@@ -230,9 +243,13 @@ class WatchDirectory extends PureComponent {
       if (naming && !naming.saving && !this.getNamedNode()) { // It was removed meanwhile
         this.stopNaming();
       }
-      const { moving } = this.state;
-      if (moving && !moving.saving && !tree.getNodeById(getNodeId(path.join(moving.folder, moving.name)))) {
+      const isMissing = ({ folder, name }) => !tree.getNodeById(getNodeId(path.join(folder, name)));
+      const { moving, deleting } = this.state;
+      if (moving && !moving.saving && isMissing(moving)) {
         this.handleCancelMoving();
+      }
+      if (deleting && !deleting.saving && isMissing(deleting)) {
+        this.handleCancelDeleting();
       }
     }
 
@@ -326,6 +343,11 @@ class WatchDirectory extends PureComponent {
       // and needs the clicked row for that, so the rows must not be redrawn before.
       if (!isInForm && this.state.naming) {
         setTimeout(this.handleCancelNaming, 0);
+      }
+      // It also dismisses the question about deleting
+      const { deleting } = this.state;
+      if (deleting && !deleting.saving) {
+        this.handleCancelDeleting();
       }
     };
 
@@ -554,6 +576,70 @@ class WatchDirectory extends PureComponent {
       });
     };
 
+    handleClickDelete = async () => {
+      const { name, props } = this.treeNode.tree.getSelectedNode();
+      const deleting = { type: props.type, folder: props.path, name, saving: false, error: '' };
+
+      if (props.type === 'd') {
+        try {
+          const entries = await this.listFolder(path.join(props.path, name));
+          if (entries.length > 0) {
+            deleting.error = i18n._('{{name}} is not empty. Move or delete its contents first.', {
+              name,
+              interpolation: { escapeValue: false }
+            });
+          }
+        } catch (err) { // The server checks it again before it deletes the folder
+          log.error('Failed to list a folder of the watch directory:', err);
+        }
+        const { naming, moving } = this.state;
+        if (!this.isOpen() || naming || moving) {
+          return;
+        }
+      }
+
+      this.setState({ deleting });
+    };
+
+    handleCancelDeleting = () => {
+      this.setState({ deleting: null });
+    };
+
+    /**
+     * @brief Deletes the file or folder that the user was asked about, and selects the folder it was
+     *   in, so that uploads still go to the same folder.
+     */
+    handleConfirmDelete = async () => {
+      const { deleting } = this.state;
+      const { type, folder, name } = deleting;
+      const deletedPath = path.join(folder, name);
+      this.setState({ deleting: { ...deleting, saving: true } });
+
+      try {
+        if (type === 'd') {
+          await api.watch.deleteFolder({ folder: deletedPath });
+        } else {
+          await api.watch.deleteFile({ file: deletedPath });
+        }
+      } catch (res) {
+        const error = getErrorMessage(res);
+        log.error(`Failed to delete ${JSON.stringify(deletedPath)} from the watch directory: ${error}`);
+        if (this.isOpen()) {
+          this.setState({ deleting: { ...deleting, error } });
+          this.refresh(); // The list may be out of date
+        }
+        return;
+      }
+
+      if (!this.isOpen()) {
+        return;
+      }
+      this.setState({ deleting: null });
+      const { tree } = this.treeNode;
+      tree.selectNode(folder ? tree.getNodeById(getNodeId(folder)) : null, { autoScroll: false });
+      await this.refresh();
+    };
+
     /**
      * @brief Creates a folder, or renames or moves a file or folder, and then shows and selects it.
      * @param options.type - 'd' for a folder
@@ -575,8 +661,7 @@ class WatchDirectory extends PureComponent {
           await api.watch.renameFile({ file: oldPath, to: newPath });
         }
       } catch (res) {
-        const { body } = { ...res };
-        const error = (body && body.msg) || i18n._('The server did not answer.');
+        const error = getErrorMessage(res);
         log.error(`Failed to save ${JSON.stringify(newPath)} in the watch directory: ${error}`);
         if (this.isOpen()) {
           onError(error);
@@ -742,8 +827,8 @@ class WatchDirectory extends PureComponent {
     render() {
       const { state, actions } = this.props;
       const { selectedNode = null } = state.modal.params;
-      const { dragging, uploading, uploadProgress, existing, failed, naming, moving, refreshing } = this.state;
-      const isBusy = uploading || Boolean(naming) || Boolean(moving);
+      const { dragging, uploading, uploadProgress, existing, failed, naming, moving, deleting, refreshing } = this.state;
+      const isBusy = uploading || Boolean(naming || moving || deleting);
       const { error = '' } = naming || moving || {};
       const targetFolder = getTargetFolder(selectedNode);
       const canUpload = selectedNode && selectedNode.props.type === 'f';
@@ -805,6 +890,14 @@ class WatchDirectory extends PureComponent {
               >
                 {i18n._('Move to…')}
               </button>
+              <button
+                type="button"
+                className="btn btn-default"
+                onClick={this.handleClickDelete}
+                disabled={!selectedNode || isBusy}
+              >
+                {i18n._('Delete')}
+              </button>
               {uploading && (
                 <i aria-hidden="true" className="fa fa-circle-o-notch fa-spin" style={{ marginLeft: 8 }} />
               )}
@@ -828,7 +921,7 @@ class WatchDirectory extends PureComponent {
               <WatchDirectoryBreadcrumb
                 folder={targetFolder}
                 isSelected={!selectedNode || selectedNode.props.type === 'd'}
-                disabled={Boolean(naming)}
+                disabled={Boolean(naming || deleting)}
                 onSelectFolder={this.handleSelectFolder}
               />
               <div
@@ -1017,6 +1110,15 @@ class WatchDirectory extends PureComponent {
                 <div className={watchDirectoryStyles.messageText}>{error}</div>
               </div>
             )}
+            {deleting && (
+              <WatchDirectoryDeletePrompt
+                name={deleting.name}
+                saving={deleting.saving}
+                error={deleting.error}
+                onConfirm={this.handleConfirmDelete}
+                onDismiss={this.handleCancelDeleting}
+              />
+            )}
             {existing && (
               <div role="alert" className={classNames(watchDirectoryStyles.message, watchDirectoryStyles.messageWarning)}>
                 <div className={watchDirectoryStyles.messageText}>
@@ -1063,6 +1165,9 @@ class WatchDirectory extends PureComponent {
                 </button>
               </div>
             )}
+            <div className={watchDirectoryStyles.note}>
+              {i18n._('Changes made by another computer on a network share may not appear until you refresh.')}
+            </div>
           </Modal.Body>
           <Modal.Footer>
             <button

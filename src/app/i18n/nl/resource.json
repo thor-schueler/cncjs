@@ -713,5 +713,9 @@
   "Already here": "Al hier",
   "Cannot be moved into itself": "Kan niet in zichzelf worden verplaatst",
   "Move here": "Hierheen verplaatsen",
-  "Back": "Terug"
+  "Back": "Terug",
+  "Keep": "Behouden",
+  "Delete {{name}}? This cannot be undone.": "{{name}} verwijderen? Dit kan niet ongedaan worden gemaakt.",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} is niet leeg. Verplaats of verwijder eerst de inhoud.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "Wijzigingen die een andere computer op een netwerkshare aanbrengt, verschijnen mogelijk pas nadat u vernieuwt."
 }

@@ -713,5 +713,9 @@
   "Already here": "Allerede her",
   "Cannot be moved into itself": "Kan ikke flyttes inn i seg selv",
   "Move here": "Flytt hit",
-  "Back": "Tilbake"
+  "Back": "Tilbake",
+  "Keep": "Behold",
+  "Delete {{name}}? This cannot be undone.": "Slette {{name}}? Dette kan ikke angres.",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} er ikke tom. Flytt eller slett innholdet først.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "Endringer som en annen datamaskin gjør på en delt nettverksressurs, vises kanskje ikke før du oppdaterer."
 }

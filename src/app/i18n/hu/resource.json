@@ -713,5 +713,9 @@
   "Already here": "Már itt van",
   "Cannot be moved into itself": "Nem helyezhető át önmagába",
   "Move here": "Áthelyezés ide",
-  "Back": "Vissza"
+  "Back": "Vissza",
+  "Keep": "Megtartás",
+  "Delete {{name}}? This cannot be undone.": "Törli ezt: {{name}}? Ez nem vonható vissza.",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} nem üres. Előbb helyezze át vagy törölje a tartalmát.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "A hálózati megosztáson egy másik számítógép által végzett módosítások esetleg csak frissítés után jelennek meg."
 }

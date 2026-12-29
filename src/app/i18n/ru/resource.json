@@ -715,5 +715,9 @@
   "Already here": "Уже здесь",
   "Cannot be moved into itself": "Нельзя переместить в саму себя",
   "Move here": "Переместить сюда",
-  "Back": "Назад"
+  "Back": "Назад",
+  "Keep": "Оставить",
+  "Delete {{name}}? This cannot be undone.": "Удалить {{name}}? Это действие нельзя отменить.",
+  "{{name}} is not empty. Move or delete its contents first.": "Папка {{name}} не пуста. Сначала переместите или удалите её содержимое.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "Изменения, сделанные другим компьютером в сетевой папке, могут не отображаться до обновления."
 }

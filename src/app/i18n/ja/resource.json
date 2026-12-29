@@ -712,5 +712,9 @@
   "Already here": "現在の場所",
   "Cannot be moved into itself": "自分自身の中には移動できません",
   "Move here": "ここに移動",
-  "Back": "戻る"
+  "Back": "戻る",
+  "Keep": "残す",
+  "Delete {{name}}? This cannot be undone.": "{{name}} を削除しますか?この操作は元に戻せません。",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} は空ではありません。先に中身を移動または削除してください。",
+  "Changes made by another computer on a network share may not appear until you refresh.": "ネットワーク共有上で別のコンピューターが行った変更は、更新するまで表示されないことがあります。"
 }

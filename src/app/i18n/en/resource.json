@@ -713,5 +713,9 @@
   "Already here": "Already here",
   "Cannot be moved into itself": "Cannot be moved into itself",
   "Move here": "Move here",
-  "Back": "Back"
+  "Back": "Back",
+  "Keep": "Keep",
+  "Delete {{name}}? This cannot be undone.": "Delete {{name}}? This cannot be undone.",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} is not empty. Move or delete its contents first.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "Changes made by another computer on a network share may not appear until you refresh."
 }

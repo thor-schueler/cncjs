@@ -353,6 +353,46 @@ watch.renameFolder = (options) => new Promise((resolve, reject) => {
     });
 });
 
+/**
+ * @brief Deletes a file of the watch directory.
+ * @param options.file - path relative to the watch directory
+ * @return a promise of the response; it rejects with the response, or undefined if there is none
+ */
+watch.deleteFile = (options) => new Promise((resolve, reject) => {
+  const { file } = { ...options };
+
+  authrequest
+    .delete('/api/watch/file')
+    .query({ file })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+/**
+ * @brief Deletes an empty folder of the watch directory. A folder that is not empty is refused with 409.
+ * @param options.folder - path relative to the watch directory
+ * @return a promise of the response; it rejects with the response, or undefined if there is none
+ */
+watch.deleteFolder = (options) => new Promise((resolve, reject) => {
+  const { folder } = { ...options };
+
+  authrequest
+    .delete('/api/watch/folder')
+    .query({ folder })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
 //
 // Users
 //

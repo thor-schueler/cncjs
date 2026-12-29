@@ -715,5 +715,9 @@
   "Already here": "Již zde",
   "Cannot be moved into itself": "Nelze přesunout do sebe sama",
   "Move here": "Přesunout sem",
-  "Back": "Zpět"
+  "Back": "Zpět",
+  "Keep": "Ponechat",
+  "Delete {{name}}? This cannot be undone.": "Odstranit {{name}}? Tuto akci nelze vrátit zpět.",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} není prázdná. Nejprve přesuňte nebo odstraňte její obsah.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "Změny provedené jiným počítačem ve sdílené síťové složce se nemusí zobrazit, dokud seznam neobnovíte."
 }

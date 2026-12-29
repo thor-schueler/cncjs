@@ -714,5 +714,9 @@
   "Already here": "Già qui",
   "Cannot be moved into itself": "Non può essere spostata in se stessa",
   "Move here": "Sposta qui",
-  "Back": "Indietro"
+  "Back": "Indietro",
+  "Keep": "Mantieni",
+  "Delete {{name}}? This cannot be undone.": "Eliminare {{name}}? L'operazione non può essere annullata.",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} non è vuota. Sposta o elimina prima il contenuto.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "Le modifiche apportate da un altro computer su una condivisione di rete potrebbero non apparire finché non si aggiorna."
 }

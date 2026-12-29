@@ -712,5 +712,9 @@
   "Already here": "已在此處",
   "Cannot be moved into itself": "無法移動到自身內",
   "Move here": "移動到此處",
-  "Back": "返回"
+  "Back": "返回",
+  "Keep": "保留",
+  "Delete {{name}}? This cannot be undone.": "刪除 {{name}}?此動作無法復原。",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} 不是空的。請先移動或刪除其中的內容。",
+  "Changes made by another computer on a network share may not appear until you refresh.": "其他電腦在網路共用上所做的變更可能要重新整理後才會顯示。"
 }

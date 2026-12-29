@@ -713,5 +713,9 @@
   "Already here": "Bereits hier",
   "Cannot be moved into itself": "Kann nicht in sich selbst verschoben werden",
   "Move here": "Hierher verschieben",
-  "Back": "Zurück"
+  "Back": "Zurück",
+  "Keep": "Behalten",
+  "Delete {{name}}? This cannot be undone.": "{{name}} löschen? Das kann nicht rückgängig gemacht werden.",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} ist nicht leer. Verschieben oder löschen Sie zuerst den Inhalt.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "Änderungen, die ein anderer Computer auf einer Netzwerkfreigabe vornimmt, erscheinen möglicherweise erst nach dem Aktualisieren."
 }

@@ -713,5 +713,9 @@
   "Already here": "Zaten burada",
   "Cannot be moved into itself": "Kendi içine taşınamaz",
   "Move here": "Buraya taşı",
-  "Back": "Geri"
+  "Back": "Geri",
+  "Keep": "Koru",
+  "Delete {{name}}? This cannot be undone.": "{{name}} silinsin mi? Bu işlem geri alınamaz.",
+  "{{name}} is not empty. Move or delete its contents first.": "{{name}} boş değil. Önce içeriğini taşıyın veya silin.",
+  "Changes made by another computer on a network share may not appear until you refresh.": "Bir ağ paylaşımında başka bir bilgisayarın yaptığı değişiklikler, siz yenileyene kadar görünmeyebilir."
 }

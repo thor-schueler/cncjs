@@ -564,3 +564,80 @@ test('the watch directory moves files and folders', async ({ cnc }) => {
   await watch.deleteFile('top.nc');
   await expect(picker).toHaveCount(0);
 });
+
+test('the watch directory deletes files and empty folders', async ({ cnc }) => {
+  const { page } = cnc;
+  const watch = await createWatchApi(page);
+  await watch.write('job/a&b "1".nc');
+  await watch.write('job/op2.nc');
+  await watch.write('top.nc');
+  await openDialog(page, cnc.port);
+
+  const dialog = page.locator('table').filter({ hasText: 'Date modified' }).locator('xpath=../../..');
+  const button = name => dialog.getByRole('button', { name, exact: true });
+  const prompt = dialog.getByRole('alert');
+  const promptButton = name => prompt.getByRole('button', { name, exact: true });
+  const breadcrumb = dialog.getByRole('navigation', { name: 'Target folder:' });
+
+  await expect(dialog).toContainText('another computer on a network share');
+  await expect(button('Delete')).toBeDisabled();
+
+  // Nothing is deleted without a confirmation. Keeping the file has the focus.
+  await clickName(page, 'job');
+  await clickName(page, 'a&b "1".nc');
+  await button('Delete').click();
+  await expect(prompt).toContainText('Delete a&b "1".nc? This cannot be undone.');
+  await expect(promptButton('Keep')).toBeFocused();
+  await expect(button('Rename')).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(prompt).toHaveCount(0);
+  await button('Delete').click();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toHaveCount(0);
+  await expect(breadcrumb).toBeVisible();
+
+  // Selecting something else dismisses the question
+  await button('Delete').click();
+  await expect(prompt).toBeVisible();
+  await clickName(page, 'op2.nc');
+  await expect(prompt).toHaveCount(0);
+  await expect.poll(() => isSelected(page, 'op2.nc')).toBe(true);
+  expect(await watch.read('job/a&b "1".nc')).not.toBe(null);
+
+  // A folder with something in it cannot be deleted
+  await rowOf(page, 'job').locator('.fa-chevron-down').click();
+  await expect.poll(() => isSelected(page, 'job')).toBe(true);
+  await button('Delete').click();
+  await expect(prompt).toContainText('job is not empty. Move or delete its contents first.');
+  await expect(promptButton('Delete')).toHaveCount(0);
+  await promptButton('OK').click();
+  await expect(prompt).toHaveCount(0);
+
+  // The folder of a deleted file is selected, so that it stays the target folder
+  await rowOf(page, 'job').locator('.fa-chevron-right').click();
+  for (const name of ['a&b "1".nc', 'op2.nc']) {
+    await clickName(page, name);
+    await button('Delete').click();
+    await promptButton('Delete').click();
+    await expect(prompt).toHaveCount(0);
+    await expect(rowOf(page, name)).toHaveCount(0);
+    await expect.poll(() => isSelected(page, 'job')).toBe(true);
+    expect(await watch.read(`job/${name}`)).toBe(null);
+  }
+
+  // Now the folder can be deleted, unless something was added to it in the meantime
+  await button('Delete').click();
+  await expect(prompt).toContainText('Delete job? This cannot be undone.');
+  await watch.write('job/new.nc');
+  await promptButton('Delete').click();
+  await expect(prompt).toContainText('Folder is not empty');
+  await promptButton('OK').click();
+  await expect(rowOf(page, 'new.nc')).toBeVisible();
+  await watch.deleteFile('job/new.nc');
+  await expect(rowOf(page, 'new.nc')).toHaveCount(0);
+  await button('Delete').click();
+  await promptButton('Delete').click();
+  await expect(rowOf(page, 'job')).toHaveCount(0);
+  await expect(breadcrumb).toHaveText('Watch Directory');
+  await expect.poll(() => namesIn(page)).toEqual(['top.nc']);
+});
